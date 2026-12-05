@@ -192,3 +192,41 @@ def test_real_entry_points_are_left_alone():
     assert codes('def main():\n    pass\n\nif __name__ == "__main__":\n    main()\n') == []
     cli = 'import sys\n\nif __name__ == "__main__":\n    print(sys.argv)\n    run(sys.argv[1])\n'
     assert codes(cli) == []
+
+
+# DP7xx reuse
+
+def test_duplicate_function_with_renamed_locals():
+    code = '''
+    def load_rows(path: str) -> list:
+        """Read rows."""
+        rows = []
+        with open(path) as fh:
+            for line in fh:
+                rows.append(line.split(","))
+        return rows
+
+
+    def read_records(filename):
+        records = []
+        with open(filename) as f:
+            for raw in f:
+                records.append(raw.split(","))
+        return records
+    '''
+    assert codes(code) == ["DP701", "DP701"]
+
+
+def test_different_constants_are_not_duplicates():
+    a = "def a(p):\n    r = []\n    for x in p:\n        r.append(x.split(','))\n    r.sort()\n    return r\n"
+    b = a.replace("def a", "def b").replace("','", "';'")
+    assert codes(a + "\n\n" + b) == []
+
+
+def test_small_functions_are_not_duplicates():
+    assert codes("def a(x):\n    return x + 1\n\n\ndef b(y):\n    return y + 1\n") == []
+
+
+def test_kwargs_unpacking_fingerprints():
+    code = "def a(**kw):\n    x = f(**kw)\n    y = g(x, **kw)\n    z = h(y)\n    w = k(z)\n    return w\n"
+    assert codes(code + "\n\n" + code.replace("def a", "def b")) == ["DP701", "DP701"]

@@ -16,6 +16,8 @@ from collections.abc import Iterator
 
 from ..core import Finding, SourceFile
 
+CODES = ("DP301", "DP302", "DP303", "DP304", "DP305")
+
 _BROAD = {"Exception", "BaseException"}
 _LOG_CALLS = {"print", "debug", "info", "warning", "warn", "error", "exception", "critical", "log"}
 

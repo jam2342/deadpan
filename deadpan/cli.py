@@ -167,7 +167,11 @@ def main(argv: list[str] | None = None) -> int:
         region = Region.from_lines(src, lines) if lines is not None else None
 
         if not (args.fix or args.dry_run):
-            findings.extend(check(src, region))
+            try:
+                findings.extend(check(src, region))
+            except Exception as exc:  # deadpan: ignore[DP301] reported, and the run exits 2
+                print(f"deadpan: internal error on {shown}: {type(exc).__name__}: {exc}. Please report this.", file=err)
+                status = 2
             continue
         try:
             outcome = fix(src, make_source, region)

@@ -229,3 +229,58 @@ def test_staged_hunks_come_from_the_index(repo, capsys):
     repo.git("add", "m.py")
     code, out, _ = run(capsys, "--staged")
     assert "m.py:1:1" in out and "m.py:3:1" not in out
+
+
+# DP701 across files
+
+HELPER = '''def load_rows(path):
+    rows = []
+    with open(path) as fh:
+        for line in fh:
+            rows.append(line.split(","))
+    return rows
+'''
+COPY = HELPER.replace("load_rows", "read_records").replace("rows", "records")
+
+
+def test_duplicate_in_another_file_is_reported_on_the_new_copy(repo, capsys):
+    (repo.path / "util.py").write_text(HELPER)
+    repo.git("add", ".")
+    repo.git("commit", "-q", "-m", "helper")
+    (repo.path / "feature.py").write_text("import os\n\n\n" + COPY)
+    code, out, _ = run(capsys, "--changed", "--select", "DP701")
+    assert "feature.py:4:1: DP701" in out
+    assert "util.py:1" in out
+    assert "util.py:1:1: DP701" not in out  # the old copy isn't part of the change
+
+
+def test_untouched_copies_are_not_reported(repo, capsys):
+    (repo.path / "util.py").write_text(HELPER)
+    (repo.path / "feature.py").write_text(COPY)
+    repo.git("add", ".")
+    repo.git("commit", "-q", "-m", "both")
+    with (repo.path / "feature.py").open("a") as fh:
+        fh.write("\nVERSION = 2\n")
+    code, out, _ = run(capsys, "--changed", "--select", "DP701")
+    assert "DP701" not in out
+    assert not (repo.path / ".deadpan_cache").exists()  # no new function, so no index
+
+
+def test_test_files_are_not_duplicates(repo, capsys):
+    (repo.path / "tests").mkdir()
+    (repo.path / "tests" / "test_a.py").write_text(HELPER)
+    (repo.path / "tests" / "test_b.py").write_text(COPY)
+    code, out, _ = run(capsys, "--all", "--select", "DP701")
+    assert "DP701" not in out
+
+
+def test_fingerprint_cache_is_written_and_invalidated(repo, capsys):
+    (repo.path / "util.py").write_text(HELPER)
+    (repo.path / "feature.py").write_text(COPY)
+    assert "DP701" in run(capsys, "--all", "--select", "DP701")[1]
+    cache = repo.path / ".deadpan_cache"
+    assert (cache / "fingerprints.json").exists()
+    assert (cache / ".gitignore").read_text().strip() == "*"
+    assert "deadpan_cache" not in repo.git("status", "--porcelain")
+    (repo.path / "util.py").write_text(HELPER.replace('","', '";"') + "\n")  # stale entry must not match
+    assert "DP701" not in run(capsys, "--all", "--select", "DP701")[1]

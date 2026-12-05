@@ -8,6 +8,7 @@ import re
 import tokenize
 from dataclasses import dataclass
 from functools import cached_property
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -32,6 +33,7 @@ RULE_NAMES = {
     "DP502": "single-use-constant",
     "DP601": "example-usage-block",
     "DP602": "demo-main-block",
+    "DP701": "duplicate-function",
 }
 
 RULE_SUMMARY = {
@@ -52,6 +54,7 @@ RULE_SUMMARY = {
     "DP502": "warn  Constant used once.",
     "DP601": "fix   \"# Example usage\" block at the end of a module.",
     "DP602": "warn  Demo-only __main__ block (fixable with --strip-main).",
+    "DP701": "warn  Function with the same body as one that already exists, names aside.",
 }
 
 
@@ -114,9 +117,11 @@ def split_lines(text: str) -> list[str]:
 class SourceFile:
     def __init__(self, path: str, text: str, config: Config, index: ProjectIndex | None = None):
         self.path = path
+        self.abspath = str(Path(path).resolve())
         self.text = text
         self.config = config
         self.index = index
+        self.in_region = lambda line: True  # the engine narrows this to the changed lines
         self.lines = split_lines(text)
         self.line_starts = []
         pos = 0

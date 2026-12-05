@@ -9,6 +9,8 @@ from collections.abc import Iterator
 from ..core import Finding, SourceFile
 from ..words import content_words, identifier_words, stem
 
+CODES = ("DP201", "DP202")
+
 # Words that pad a docstring without adding anything the signature didn't say.
 _FILLER = {stem(w) for w in "function method class given provided specified input passed object instance "
                             "helper utility simple basic".split()}

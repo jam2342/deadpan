@@ -17,7 +17,12 @@ class UnsafeFix(Exception):
 
 def check(src: SourceFile, region: Region | None = None) -> list[Finding]:
     findings = []
-    for rule in RULES:
+    # Rules that are expensive per finding (repo-wide lookups) can ask
+    # src.in_region(line) to skip work the region filter would throw away.
+    src.in_region = (lambda line: region.covers_line(src, line)) if region is not None else (lambda line: True)
+    for codes, rule in RULES:
+        if not any(src.config.wants(code) for code in codes):
+            continue
         for f in rule(src):
             if src.config.wants(f.code) and not src.is_suppressed(f) and (region is None or region.covers(src, f)):
                 findings.append(f)
@@ -47,7 +52,13 @@ class Region:
         return cls(ranges)
 
     def covers(self, src: SourceFile, finding: Finding) -> bool:
-        offset = src.offset(finding.line, finding.col)
+        return self.covers_offset(src.offset(finding.line, finding.col))
+
+    def covers_line(self, src: SourceFile, line: int) -> bool:
+        start, end = src.line_starts[line - 1], src.line_starts[line]
+        return any(s < end and start < e for s, e in self.ranges)
+
+    def covers_offset(self, offset: int) -> bool:
         return any(start <= offset < end for start, end in self.ranges)
 
     def shifted(self, edits: list[Edit]) -> Region:

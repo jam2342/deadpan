@@ -12,6 +12,8 @@ from collections.abc import Iterator
 
 from ..core import Finding, SourceFile
 
+CODES = ("DP401",)
+
 # Fine in a five-line function, meaningless in a fifty-line one.
 GENERIC_NAMES = frozenset("""
 data result results res ret retval return_value temp tmp obj item stuff thing things foo bar baz

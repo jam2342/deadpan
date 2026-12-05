@@ -22,6 +22,8 @@ from collections.abc import Iterator
 from ..core import Comment, Edit, Finding, SourceFile
 from ..words import EMOJI_RE, content_words, identifier_words, stem, strip_emoji
 
+CODES = ("DP101", "DP102", "DP103", "DP104", "DP105", "DP304")
+
 
 def _any(*patterns: str) -> re.Pattern[str]:
     return re.compile("|".join(f"(?:{p})" for p in patterns), re.I)

@@ -63,5 +63,9 @@ as models do. Both rules moved to opt-in. After that, the share of samples
 with any finding went from 10% human / 14% AI to 2% / 8% on AIGCodeSet, and
 from 8% / 33% to 1% / 24% on SemEval.
 
+DP701 (duplicate functions) needs a whole repo to compare against, and every
+sample here is one file, so it can only catch copies inside that file. Its
+numbers in RESULTS.md undercount it badly.
+
 DP102 (narration comments) is the standout: about 800x lift on AIGCodeSet, and
 0.5 per 1,000 lines on the stdlib.

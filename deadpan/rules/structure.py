@@ -10,8 +10,11 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator
 
+from ..clones import body_without_docstring
 from ..core import Finding, SourceFile
 from ..index import file_occurrences
+
+CODES = ("DP501", "DP502")
 
 
 def _uses(src: SourceFile, name: str) -> int:
@@ -31,14 +34,6 @@ def _exported(src: SourceFile) -> set[str]:
             if isinstance(stmt.value, (ast.List, ast.Tuple)):
                 return {e.value for e in stmt.value.elts if isinstance(e, ast.Constant)}
     return set()
-
-
-def _body(node: ast.FunctionDef | ast.AsyncFunctionDef) -> list[ast.stmt]:
-    body = node.body
-    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
-            and isinstance(body[0].value.value, str):
-        body = body[1:]
-    return body
 
 
 def _forwards_args(node: ast.FunctionDef | ast.AsyncFunctionDef, call: ast.Call) -> bool:
@@ -67,7 +62,7 @@ def check(src: SourceFile) -> Iterator[Finding]:
     for node in _functions(src.tree):
         if node.decorator_list or node.name.startswith("__") or node.name in exported:
             continue
-        body = _body(node)
+        body = body_without_docstring(node)
         if len(body) != 1 or not isinstance(body[0], (ast.Return, ast.Expr)):
             continue
         if body[0].end_lineno != body[0].lineno:

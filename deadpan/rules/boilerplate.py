@@ -18,6 +18,8 @@ from collections.abc import Iterator
 
 from ..core import Edit, Finding, SourceFile
 
+CODES = ("DP601", "DP602")
+
 MARKER = re.compile(
     r"^(?:(?:simple |basic |sample |quick )?(?:example|usage|demo)(?: usage| of usage| code)?s?"
     r"|how to use(?: it| this)?|test(?:ing)? (?:the |our |this )?(?:function|code|class|module|implementation|it)s?"
