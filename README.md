@@ -17,7 +17,7 @@ after that). A full scan of 300,000 lines of the standard library takes about
 20 s.
 
 The goal is code that's cheaper to read and maintain, not code that "passes" as
-human. tellstrip won't fake quirks or reshuffle whitespace. [docs/research.md](docs/research.md)
+human. tellstrip won't fake quirks or reshuffle whitespace. [docs/research.md](https://github.com/jam2342/tellstrip/blob/main/docs/research.md)
 explains where each tell comes from and why the rules look the way they do.
 
 ## Install
@@ -93,7 +93,7 @@ Run `tellstrip --list-rules` for the full list.
 | TS701 | A function whose body already exists elsewhere in the repo, apart from names | warn |
 
 Opt-in rules fire about as often on human code as on AI code, by the
-[benchmark](bench/README.md). They can still be worth running as house style;
+[benchmark](https://github.com/jam2342/tellstrip/blob/main/bench/README.md). They can still be worth running as house style;
 turn them on with `extend-select`.
 
 ### What it leaves alone
@@ -206,7 +206,7 @@ To silence one line, add `# tellstrip: ignore` (every rule) or
 - Python only for now. JS/TS would need a real parser (tree-sitter) to tell
   comments from regex and template literals, so it's not a regex hack away.
 - The rules are heuristics, and tellstrip is a linter, not an AI detector.
-  [bench/](bench/README.md) measures each rule two ways. On raw model output
+  [bench/](https://github.com/jam2342/tellstrip/blob/main/bench/README.md) measures each rule two ways. On raw model output
   (competitive-programming datasets) the gap is huge: narration comments are
   about 800x more common in AI code. On real merged commits it's much smaller,
   because people review and clean up what the model wrote. Across 2,800 commits,
@@ -243,10 +243,10 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 ```
 
 To release: bump `__version__` in `tellstrip/__init__.py`, tag `vX.Y.Z`, and
-publish a GitHub release for the tag. [release.yml](.github/workflows/release.yml)
+publish a GitHub release for the tag. [release.yml](https://github.com/jam2342/tellstrip/blob/main/.github/workflows/release.yml)
 checks the tag matches the version, builds, and uploads to PyPI with trusted
 publishing.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/jam2342/tellstrip/blob/main/LICENSE).
