@@ -30,7 +30,7 @@ KEPT = [
     "# Restore the old wakeup fd if we installed a new one\nif old_fd is not sentinel:\n    pass\n",
     "GNU_FORMAT = 1  # GNU tar format\n",  # documents a constant
     "class A:\n    timeout = 5  # Set the timeout\n",
-    "# TODO(jamal): drop this after the v2 migration\nx = 1\n",
+    "# TODO(sam): drop this after the v2 migration\nx = 1\n",
     "# x = compute(y)\nz = 1\n",  # commented-out code is ruff's job
 ]
 

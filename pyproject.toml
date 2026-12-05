@@ -15,6 +15,9 @@ classifiers = [
     "Topic :: Software Development :: Quality Assurance",
 ]
 
+[project.urls]
+Homepage = "https://github.com/jam2342/deadpan"
+
 [project.optional-dependencies]
 dev = ["pytest>=8"]
 

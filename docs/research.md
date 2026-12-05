@@ -94,7 +94,7 @@ duplicated 5+ line blocks rose ~8x in 2024. Copy/paste overtook "moved"
 **This is the most expensive tell and the hardest to see in a single diff.**
 
 ### Cause 6: It has no history
-Human code carries scars: commented-out attempts, `TODO(jamal): remove after
+Human code carries scars: commented-out attempts, `TODO(sam): remove after
 #412`, a weird workaround with a ticket link, `font_size` in one file and
 `fontsize` in another, abbreviations from the domain (`inv`, `resp`, `qty`).
 ChatGPT code has none of that (2306.14397). It's clean in a way that real code

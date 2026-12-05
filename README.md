@@ -22,7 +22,7 @@ explains where each tell comes from and why the rules look the way they do.
 Python 3.11 or newer.
 
 ```sh
-pip install "deadpan @ git+https://github.com/<owner>/deadpan@main"
+pip install "deadpan @ git+https://github.com/jam2342/deadpan@main"
 # or, from a clone:
 pip install .
 ```
@@ -103,7 +103,7 @@ With [pre-commit](https://pre-commit.com), add this to `.pre-commit-config.yaml`
 
 ```yaml
 repos:
-  - repo: https://github.com/<owner>/deadpan
+  - repo: https://github.com/jam2342/deadpan
     rev: main  # pin a tag or commit in real use
     hooks:
       - id: deadpan       # blocks the commit on fixable issues
