@@ -3,12 +3,12 @@
 # Install:  cp hooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
 #
 # Checks the staged version of each Python file. Blocks the commit when there
-# are fixable issues; run `straightface --staged --fix`, re-stage, and commit again.
+# are fixable issues; run `tellstrip --staged --fix`, re-stage, and commit again.
 # Skip once with `git commit --no-verify`.
 
-if ! command -v straightface >/dev/null 2>&1; then
-    echo "straightface isn't installed; skipping the AI-artifact check (see the straightface README to install it)" >&2
+if ! command -v tellstrip >/dev/null 2>&1; then
+    echo "tellstrip isn't installed; skipping the AI-artifact check (see the tellstrip README to install it)" >&2
     exit 0
 fi
 
-exec straightface --staged
+exec tellstrip --staged

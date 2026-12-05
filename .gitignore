@@ -9,6 +9,6 @@ dist/
 .env
 .env.*
 .DS_Store
-straightface-report.md
+tellstrip-report.md
 bench/data/
 uv.lock

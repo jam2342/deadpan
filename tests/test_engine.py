@@ -3,9 +3,9 @@ import ast
 import pytest
 
 from conftest import fixed, source
-from straightface.config import Config
-from straightface.core import Edit, SourceFile
-from straightface.engine import Region, UnsafeFix, _pick, _verify, check, fix
+from tellstrip.config import Config
+from tellstrip.core import Edit, SourceFile
+from tellstrip.engine import Region, UnsafeFix, _pick, _verify, check, fix
 
 
 def test_fixture_matches_golden_output(fixtures):
@@ -50,8 +50,8 @@ def test_overlapping_edits_keep_the_wider_one():
 
 def test_select_and_ignore():
     code = "# Initialize the counter\ncounter = 0\nprocessed_list = []\n"
-    assert [f.code for f in check(source(code, ignore={"SF4"}))] == ["SF102"]
-    assert [f.code for f in check(source(code, select={"SF401"}))] == ["SF401"]
+    assert [f.code for f in check(source(code, ignore={"TS4"}))] == ["TS102"]
+    assert [f.code for f in check(source(code, select={"TS401"}))] == ["TS401"]
 
 
 def test_syntax_error_is_reported_not_crashed():

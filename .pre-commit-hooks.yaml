@@ -1,26 +1,26 @@
 # The commit hooks check only the lines you staged, so touching an old file
 # doesn't drag its history into your commit. pre-commit stashes unstaged edits
 # first, so the staged version is what's on disk.
-- id: straightface
-  name: straightface
+- id: tellstrip
+  name: tellstrip
   description: Flag AI-generated artifacts in the staged lines (fails on fixable issues).
-  entry: straightface --staged
+  entry: tellstrip --staged
   language: python
   types_or: [python, pyi]
   pass_filenames: false
 
-- id: straightface-fix
-  name: straightface (fix)
+- id: tellstrip-fix
+  name: tellstrip (fix)
   description: Remove AI-generated comment noise and example blocks from the staged lines.
-  entry: straightface --staged --fix
+  entry: tellstrip --staged --fix
   language: python
   types_or: [python, pyi]
   pass_filenames: false
 
 # Whole files, for `pre-commit run --all-files` and CI.
-- id: straightface-files
-  name: straightface (whole files)
+- id: tellstrip-files
+  name: tellstrip (whole files)
   description: Flag AI-generated artifacts anywhere in the given files.
-  entry: straightface
+  entry: tellstrip
   language: python
   types_or: [python, pyi]

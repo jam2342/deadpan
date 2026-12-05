@@ -1,4 +1,4 @@
-"""SF201 docstring-restates-name, SF202 docstring-outweighs-code."""
+"""TS201 docstring-restates-name, TS202 docstring-outweighs-code."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from collections.abc import Iterator
 from ..core import Finding, SourceFile
 from ..words import content_words, identifier_words, stem
 
-CODES = ("SF201", "SF202")
+CODES = ("TS201", "TS202")
 
 # Words that pad a docstring without adding anything the signature didn't say.
 _FILLER = {stem(w) for w in "function method class given provided specified input passed object instance "
@@ -51,7 +51,7 @@ def check(src: SourceFile) -> Iterator[Finding]:
         if len(lines) == 1 and not re.search(r"[\d()\[\]`'\"=<>]", lines[0]):
             words = {w for w in content_words(lines[0]) if w not in _FILLER}
             if len(words) >= 2 and words <= name_words:
-                yield src.finding(doc_node.lineno, doc_node.col_offset, "SF201",
+                yield src.finding(doc_node.lineno, doc_node.col_offset, "TS201",
                                   f"docstring just restates `{node.name}`; say what isn't obvious or drop it")
                 continue
 
@@ -61,6 +61,6 @@ def check(src: SourceFile) -> Iterator[Finding]:
         body_lines = _span(body)
         doc_lines = doc_node.end_lineno - doc_node.lineno + 1
         if _SECTION.search(doc) and len(body) <= 2 and doc_lines >= max(4, 2 * body_lines):
-            yield src.finding(doc_node.lineno, doc_node.col_offset, "SF202",
+            yield src.finding(doc_node.lineno, doc_node.col_offset, "TS202",
                               f"{doc_lines}-line docstring with Args/Returns on a {body_lines}-line function; "
                               "the signature already says this")

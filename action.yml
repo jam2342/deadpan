@@ -1,4 +1,4 @@
-name: straightface
+name: tellstrip
 description: Find AI-generated artifacts in the Python lines a pull request changes, and comment on the PR.
 author: jam2342
 branding:
@@ -10,7 +10,7 @@ inputs:
     description: Git ref to compare against. Defaults to the pull request's base branch.
     default: ""
   args:
-    description: Extra straightface arguments, e.g. "--ignore SF401 --whole-file".
+    description: Extra tellstrip arguments, e.g. "--ignore TS401 --whole-file".
     default: ""
   comment:
     description: Keep one comment on the pull request up to date with the findings.
@@ -19,7 +19,7 @@ inputs:
     description: 'Fail the job on "fixable" issues, on "any" finding, or "none" (just report).'
     default: none
   python-version:
-    description: Python used to run straightface (3.11 or newer).
+    description: Python used to run tellstrip (3.11 or newer).
     default: "3.12"
   github-token:
     description: Token for posting the comment. Needs pull-requests write permission.
@@ -30,7 +30,7 @@ outputs:
     description: Number of findings in the changed lines.
     value: ${{ steps.scan.outputs.findings }}
   fixable:
-    description: How many of them `straightface --fix` would fix.
+    description: How many of them `tellstrip --fix` would fix.
     value: ${{ steps.scan.outputs.fixable }}
 
 runs:
@@ -40,7 +40,7 @@ runs:
       with:
         python-version: ${{ inputs.python-version }}
 
-    - name: Install straightface
+    - name: Install tellstrip
       shell: bash
       run: python -m pip install --quiet "$GITHUB_ACTION_PATH"
 
@@ -50,12 +50,12 @@ runs:
       env:
         SINCE: ${{ inputs.since }}
         ARGS: ${{ inputs.args }}
-        REPORT: ${{ runner.temp }}/straightface-report.md
-        JSON: ${{ runner.temp }}/straightface.json
+        REPORT: ${{ runner.temp }}/tellstrip-report.md
+        JSON: ${{ runner.temp }}/tellstrip.json
       run: |
         if [ -z "$SINCE" ]; then
           if [ -z "$GITHUB_BASE_REF" ]; then
-            echo "::error title=straightface::Run this on pull_request events, or set the 'since' input."
+            echo "::error title=tellstrip::Run this on pull_request events, or set the 'since' input."
             exit 1
           fi
           SINCE="origin/$GITHUB_BASE_REF"
@@ -65,9 +65,9 @@ runs:
           git fetch --quiet --no-tags --unshallow origin
         fi
         # $ARGS is split on purpose so several flags can be passed.
-        straightface --since "$SINCE" $ARGS --format github --exit-zero
-        straightface --since "$SINCE" $ARGS --dry-run --format markdown --exit-zero > "$REPORT"
-        straightface --since "$SINCE" $ARGS --format json --exit-zero > "$JSON"
+        tellstrip --since "$SINCE" $ARGS --format github --exit-zero
+        tellstrip --since "$SINCE" $ARGS --dry-run --format markdown --exit-zero > "$REPORT"
+        tellstrip --since "$SINCE" $ARGS --format json --exit-zero > "$JSON"
         cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
         python - "$JSON" >> "$GITHUB_OUTPUT" <<'PY'
         import json, sys
@@ -84,13 +84,13 @@ runs:
         github.event.pull_request.head.repo.full_name == github.repository
       uses: actions/github-script@v9
       env:
-        REPORT: ${{ runner.temp }}/straightface-report.md
+        REPORT: ${{ runner.temp }}/tellstrip-report.md
       with:
         github-token: ${{ inputs.github-token }}
         script: |
           const fs = require("fs");
           const body = fs.readFileSync(process.env.REPORT, "utf8");
-          const marker = "<!-- straightface-report -->";
+          const marker = "<!-- tellstrip-report -->";
           const { owner, repo } = context.repo;
           const issue_number = context.payload.pull_request.number;
 
@@ -118,7 +118,7 @@ runs:
         FIXABLE: ${{ steps.scan.outputs.fixable }}
       run: |
         case "$FAIL_ON" in
-          fixable) [ "$FIXABLE" -eq 0 ] || { echo "::error title=straightface::$FIXABLE fixable issue(s). Run straightface --fix."; exit 1; } ;;
-          any)     [ "$FINDINGS" -eq 0 ] || { echo "::error title=straightface::$FINDINGS finding(s)."; exit 1; } ;;
-          *)       echo "::error title=straightface::fail-on must be none, fixable or any (got '$FAIL_ON')"; exit 1 ;;
+          fixable) [ "$FIXABLE" -eq 0 ] || { echo "::error title=tellstrip::$FIXABLE fixable issue(s). Run tellstrip --fix."; exit 1; } ;;
+          any)     [ "$FINDINGS" -eq 0 ] || { echo "::error title=tellstrip::$FINDINGS finding(s)."; exit 1; } ;;
+          *)       echo "::error title=tellstrip::fail-on must be none, fixable or any (got '$FAIL_ON')"; exit 1 ;;
         esac

@@ -1,4 +1,4 @@
-"""Settings from [tool.straightface] in pyproject.toml, or a standalone .straightface.toml."""
+"""Settings from [tool.tellstrip] in pyproject.toml, or a standalone .tellstrip.toml."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ DEFAULT_EXCLUDE = [
 # Rules that fire about as often on human code as on AI code, by the numbers
 # in bench/RESULTS.md. They're still useful as a team's house style; they just
 # don't single out AI output, so they don't run unless asked for.
-OPT_IN = frozenset({"SF305", "SF401", "SF501", "SF502"})
+OPT_IN = frozenset({"TS305", "TS401", "TS501", "TS502"})
 
 
 @dataclass
@@ -68,13 +68,13 @@ def _codes(value) -> set[str]:
 
 def find_config(start: Path) -> Path | None:
     for directory in [start, *start.parents]:
-        dotfile = directory / ".straightface.toml"
+        dotfile = directory / ".tellstrip.toml"
         if dotfile.is_file():
             return dotfile
         pyproject = directory / "pyproject.toml"
         if pyproject.is_file():
             with pyproject.open("rb") as fh:
-                if "straightface" in tomllib.load(fh).get("tool", {}):
+                if "tellstrip" in tomllib.load(fh).get("tool", {}):
                     return pyproject
         if (directory / ".git").exists():
             break
@@ -89,12 +89,12 @@ def load_config(path: Path | None = None, start: Path | None = None) -> Config:
     with path.open("rb") as fh:
         raw = tomllib.load(fh)
     if path.name == "pyproject.toml":
-        raw = raw.get("tool", {}).get("straightface", {})
+        raw = raw.get("tool", {}).get("tellstrip", {})
     known = {"exclude", "select", "extend-select", "ignore", "generic-names", "allowed-names",
              "strip-main", "narration-threshold", "max-file-lines"}
     unknown = set(raw) - known
     if unknown:
-        raise ValueError(f"{path}: unknown straightface setting(s): {', '.join(sorted(unknown))}")
+        raise ValueError(f"{path}: unknown tellstrip setting(s): {', '.join(sorted(unknown))}")
     return Config(
         exclude=list(raw.get("exclude", [])),
         select=_codes(raw.get("select")),

@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from straightface.config import Config
-from straightface.core import SourceFile
-from straightface.engine import check, fix
+from tellstrip.config import Config
+from tellstrip.core import SourceFile
+from tellstrip.engine import check, fix
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

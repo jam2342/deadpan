@@ -1,4 +1,4 @@
-"""SF308 mock-only-test: a test that only checks the mocks it set up itself.
+"""TS308 mock-only-test: a test that only checks the mocks it set up itself.
 
     def test_fetch():
         client = Mock()
@@ -21,7 +21,7 @@ from collections.abc import Iterator
 from ..clones import is_test_file
 from ..core import Finding, SourceFile
 
-CODES = ("SF308",)
+CODES = ("TS308",)
 
 MOCK_FACTORIES = {"Mock", "MagicMock", "AsyncMock", "NonCallableMock", "NonCallableMagicMock",
                   "PropertyMock", "create_autospec"}
@@ -128,6 +128,6 @@ def check(src: SourceFile) -> Iterator[Finding]:
                for n in ast.walk(fn)):
             continue  # a local helper may be the thing under test
         if _only_mocks_run(fn, mocks):
-            yield src.finding(fn.lineno, fn.col_offset, "SF308",
+            yield src.finding(fn.lineno, fn.col_offset, "TS308",
                               f"`{fn.name}` only checks mocks it set up itself and never calls the code "
                               "it's meant to test")

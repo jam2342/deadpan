@@ -1,4 +1,4 @@
-"""SF701 duplicate-function: a function whose body already exists elsewhere.
+"""TS701 duplicate-function: a function whose body already exists elsewhere.
 
 Models can't see the whole repo, so writing a helper is cheaper for them than
 finding the one that's already there. The copies then drift apart. This catches
@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from ..clones import Fingerprint, file_fingerprints, is_test_file
 from ..core import Finding, SourceFile
 
-CODES = ("SF701",)
+CODES = ("TS701",)
 
 
 def _where(fp: Fingerprint, here: str) -> str:
@@ -44,6 +44,6 @@ def check(src: SourceFile) -> Iterator[Finding]:
         first = twins[0]
         more = f" and {len(twins) - 1} more" if len(twins) > 1 else ""
         node = defs[(fp.line, fp.name)]
-        yield src.finding(fp.line, node.col_offset, "SF701",
+        yield src.finding(fp.line, node.col_offset, "TS701",
                           f"`{fp.name}` has the same body as `{first.name}` ({_where(first, src.abspath)}){more}; "
                           "reuse one instead of keeping copies in sync")

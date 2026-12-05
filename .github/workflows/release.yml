@@ -1,9 +1,9 @@
 name: release
 
-# Publishing a GitHub release builds straightface and uploads it to PyPI through
+# Publishing a GitHub release builds tellstrip and uploads it to PyPI through
 # trusted publishing: no API token is stored anywhere. PyPI has to know about
 # this workflow first (pypi.org > Your projects > Publishing > add a pending
-# publisher: owner jam2342, repo straightface, workflow release.yml, environment pypi).
+# publisher: owner jam2342, repo tellstrip, workflow release.yml, environment pypi).
 
 on:
   release:
@@ -24,9 +24,9 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          version=$(python -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('straightface/__init__.py').read()).group(1))")
+          version=$(python -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('tellstrip/__init__.py').read()).group(1))")
           if [ "v$version" != "$TAG" ]; then
-            echo "::error::Release tag $TAG doesn't match straightface.__version__ ($version)"
+            echo "::error::Release tag $TAG doesn't match tellstrip.__version__ ($version)"
             exit 1
           fi
       - run: python -m pip install --quiet build twine
@@ -42,7 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/project/straightface/
+      url: https://pypi.org/project/tellstrip/
     permissions:
       id-token: write  # trusted publishing
     steps:

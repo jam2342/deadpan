@@ -1,11 +1,11 @@
 name: code-cleanup
 
-# Runs straightface on the Python lines a pull request changes and keeps one PR
+# Runs tellstrip on the Python lines a pull request changes and keeps one PR
 # comment up to date with what it found. It never pushes changes: fixing is
-# the author's call (`straightface --fix` locally).
+# the author's call (`tellstrip --fix` locally).
 #
 # This repo runs its own action (`uses: ./`). Other repos use:
-#   - uses: jam2342/straightface@v0.1.0
+#   - uses: jam2342/tellstrip@v0.1.0
 
 on:
   pull_request:
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  straightface:
+  tellstrip:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

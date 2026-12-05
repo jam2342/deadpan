@@ -1,4 +1,4 @@
-"""straightface: find and remove AI-generated artifacts from Python code."""
+"""tellstrip: find and remove AI-generated artifacts from Python code."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from .index import ProjectIndex
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="straightface",
+        prog="tellstrip",
         description="Find and remove AI-generated artifacts in Python code: narrating comments, "
                     "chat residue, hedging error handling, generic names, demo blocks.",
     )
@@ -39,14 +39,14 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--strip-main", action="store_true", default=None,
                    help="let fixes remove demo-only `if __name__ == '__main__'` blocks")
     p.add_argument("--format", choices=sorted(report.FORMATS), default="text")
-    p.add_argument("--select", metavar="CODES", help="only these rules, e.g. SF1,SF301")
-    p.add_argument("--extend-select", metavar="CODES", help="add rules to the default set, e.g. SF305,SF502")
-    p.add_argument("--ignore", metavar="CODES", help="skip these rules, e.g. SF401")
+    p.add_argument("--select", metavar="CODES", help="only these rules, e.g. TS1,TS301")
+    p.add_argument("--extend-select", metavar="CODES", help="add rules to the default set, e.g. TS305,TS502")
+    p.add_argument("--ignore", metavar="CODES", help="skip these rules, e.g. TS401")
     p.add_argument("--strict", action="store_true", help="exit 1 on warnings too, not only fixable issues")
-    p.add_argument("--exit-zero", action="store_true", help="always exit 0 unless straightface itself fails")
-    p.add_argument("--config", type=Path, help="config file (default: nearest .straightface.toml or pyproject.toml)")
+    p.add_argument("--exit-zero", action="store_true", help="always exit 0 unless tellstrip itself fails")
+    p.add_argument("--config", type=Path, help="config file (default: nearest .tellstrip.toml or pyproject.toml)")
     p.add_argument("--list-rules", action="store_true", help="show every rule and exit")
-    p.add_argument("--version", action="version", version=f"straightface {__version__}")
+    p.add_argument("--version", action="version", version=f"tellstrip {__version__}")
     return p
 
 
@@ -88,7 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         config = load_config(args.config)
     except (OSError, ValueError) as exc:
-        print(f"straightface: {exc}", file=err)
+        print(f"tellstrip: {exc}", file=err)
         return 2
     config.select |= _codes(args.select)
     config.extend_select |= _codes(args.extend_select)
@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
 
     scoped = args.staged or args.changed or args.since or args.all
     if args.paths and scoped:
-        print("straightface: give paths or a git scope (--staged/--changed/--since/--all), not both", file=err)
+        print("tellstrip: give paths or a git scope (--staged/--changed/--since/--all), not both", file=err)
         return 2
 
     staged_mode = args.staged and not args.fix
@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
             files = list(walk_python_files(args.paths, config))
             for p in args.paths:
                 if p.is_file() and config.is_excluded(p):
-                    print(f"straightface: skipping {_display(p)}: excluded by config", file=err)
+                    print(f"tellstrip: skipping {_display(p)}: excluded by config", file=err)
         elif args.all:
             files = list(walk_python_files([config.root], config))
         else:
@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
                      if p.suffix in (".py", ".pyi") and not config.is_excluded(p) and (staged_mode or p.is_file())]
     except GitError as exc:
         hint = " Pass file paths or run inside a git repository." if "not a git repository" in str(exc) else ""
-        print(f"straightface: {str(exc).splitlines()[0]}{hint}", file=err)
+        print(f"tellstrip: {str(exc).splitlines()[0]}{hint}", file=err)
         return 2
 
     texts: dict[Path, tuple[str, str]] = {}
@@ -135,13 +135,13 @@ def main(argv: list[str] | None = None) -> int:
                 texts[path] = (staged_text(root, path), "utf-8")
             else:
                 if args.fix and args.staged and _unstaged_changes(root, path):
-                    print(f"straightface: skipping {_display(path)}: it has unstaged changes; stage or stash them first",
+                    print(f"tellstrip: skipping {_display(path)}: it has unstaged changes; stage or stash them first",
                           file=err)
                     status = 2
                     continue
                 texts[path] = _decode(path.read_bytes())
         except (OSError, SyntaxError, UnicodeDecodeError, GitError) as exc:
-            print(f"straightface: can't read {_display(path)}: {exc}", file=err)
+            print(f"tellstrip: can't read {_display(path)}: {exc}", file=err)
             status = 2
 
     index = ProjectIndex(config, extra={str(p.resolve()): t for p, (t, _) in texts.items()} if staged_mode else None)
@@ -164,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             src.tree  # noqa: B018 - parse now so a syntax error is reported once, here
         except (SyntaxError, ValueError) as exc:
-            print(f"straightface: skipping {shown}: not valid Python ({exc})", file=err)
+            print(f"tellstrip: skipping {shown}: not valid Python ({exc})", file=err)
             continue
         checked += 1
         # Only judge the lines this change touched. An untracked file has no
@@ -175,14 +175,14 @@ def main(argv: list[str] | None = None) -> int:
         if not (args.fix or args.dry_run):
             try:
                 findings.extend(check(src, region))
-            except Exception as exc:  # straightface: ignore[SF301] reported, and the run exits 2
-                print(f"straightface: internal error on {shown}: {type(exc).__name__}: {exc}. Please report this.", file=err)
+            except Exception as exc:  # tellstrip: ignore[TS301] reported, and the run exits 2
+                print(f"tellstrip: internal error on {shown}: {type(exc).__name__}: {exc}. Please report this.", file=err)
                 status = 2
             continue
         try:
             outcome = fix(src, make_source, region)
         except UnsafeFix as exc:
-            print(f"straightface: not fixing {shown}: {exc}. Please report this as a bug.", file=err)
+            print(f"tellstrip: not fixing {shown}: {exc}. Please report this as a bug.", file=err)
             findings.extend(check(src, region))
             status = 2
             continue
@@ -201,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     out = report.FORMATS[args.format](findings, checked, "".join(diffs), fixed)
     sys.stdout.write(out)
     if args.fix and fixed and args.staged:
-        print("straightface: fixed files are not re-staged; review and `git add` them", file=err)
+        print("tellstrip: fixed files are not re-staged; review and `git add` them", file=err)
 
     if status:
         return status
