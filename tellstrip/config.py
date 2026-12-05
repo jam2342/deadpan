@@ -15,9 +15,9 @@ DEFAULT_EXCLUDE = [
 
 
 # Rules that fire about as often on human code as on AI code, by the numbers
-# in bench/RESULTS.md. They're still useful as a team's house style; they just
+# in bench/RESULTS.md and bench/COMMITS.md. They're still useful as a team's house style; they just
 # don't single out AI output, so they don't run unless asked for.
-OPT_IN = frozenset({"TS305", "TS401", "TS501", "TS502"})
+OPT_IN = frozenset({"TS104", "TS305", "TS401", "TS501", "TS502", "TS503"})
 
 
 @dataclass

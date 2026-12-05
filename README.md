@@ -72,7 +72,7 @@ Run `tellstrip --list-rules` for the full list.
 | TS101 | Chat residue: `# Step 1:`, `# Updated to use X`, `# as requested`. "Now we..." / "Let's..." is flagged but kept | fix |
 | TS102 | A filler verb plus words the code already says: `# Initialize the counter` over `counter = 0` | fix |
 | TS103 | Emoji in comments | fix |
-| TS104 | Emoji in strings (log lines, CLI output) | warn |
+| TS104 | Emoji in strings (log lines, CLI output) | warn, opt-in |
 | TS105 | Placeholders: `# TODO: implement`, `# In a real app you would...` | warn |
 | TS201 | Docstring that only restates the name: `"""Get the user by id."""` | warn |
 | TS202 | Args/Returns docstring longer than the function it documents | warn |
@@ -87,7 +87,7 @@ Run `tellstrip --list-rules` for the full list.
 | TS401 | Generic names: `processed_list`, `data2` anywhere; `data`, `result` in long functions | warn, opt-in |
 | TS501 | A function that only forwards its arguments to another call, used once | warn, opt-in |
 | TS502 | Constant used once | warn, opt-in |
-| TS503 | A change that makes a file over `max-file-lines` (1,000) even longer | warn |
+| TS503 | A change that makes a file over `max-file-lines` (1,000) even longer | warn, opt-in |
 | TS601 | `# Example usage:` block at the end of a module | fix |
 | TS602 | `if __name__ == "__main__":` that only demos the module | fix with `--strip-main` |
 | TS701 | A function whose body already exists elsewhere in the repo, apart from names | warn |
@@ -205,13 +205,14 @@ To silence one line, add `# tellstrip: ignore` (every rule) or
 
 - Python only for now. JS/TS would need a real parser (tree-sitter) to tell
   comments from regex and template literals, so it's not a regex hack away.
-- The rules are heuristics. [bench/](bench/README.md) measures each one
-  against labelled human and AI code and against CPython's standard library.
-  Narration comments (TS102) are the strongest signal there, at about 800x
-  more common in AI code. The same data is why four rules are opt-in. The
-  labelled sets are competitive-programming snippets, though, so the
-  error-handling rules barely get tested; the benchmark README says what the
-  numbers can't show.
+- The rules are heuristics, and tellstrip is a linter, not an AI detector.
+  [bench/](bench/README.md) measures each rule two ways. On raw model output
+  (competitive-programming datasets) the gap is huge: narration comments are
+  about 800x more common in AI code. On real merged commits it's much smaller,
+  because people review and clean up what the model wrote. Across 2,800 commits,
+  the default rules fire about twice as often on AI-labelled commits as on
+  human commits from before AI assistants, and swallowed exceptions (TS301) about
+  four times as often. Those numbers are also why six rules are opt-in.
 - TS501/TS502 count names across the whole repo by plain word matching. That
   overcounts, so they miss some cases rather than flag code that's used elsewhere.
 - TS306 reads `[project].dependencies`, Poetry's dependencies and

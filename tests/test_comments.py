@@ -79,8 +79,9 @@ def test_emoji_stripped_from_comment():
 
 def test_emoji_in_string_only_warns():
     code = 'print("\U0001F389 Done!")\n'
-    assert codes(code) == ["TS104"]
-    assert fixed(code) == code
+    assert codes(code) == []  # opt-in: people put emoji in log lines as often as models do
+    assert codes(code, extend_select={"TS104"}) == ["TS104"]
+    assert fixed(code, extend_select={"TS104"}) == code
 
 
 @pytest.mark.parametrize("comment", [

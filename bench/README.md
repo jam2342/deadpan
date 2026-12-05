@@ -5,7 +5,13 @@ How well does each rule single out AI-written code? This folder measures it.
 ```sh
 python bench/fetch.py                              # ~45 MB into bench/data/ (git-ignored)
 uv run --with pyarrow python bench/run.py          # writes bench/RESULTS.md, ~15 s
+python bench/commits.py --clone                    # ~1.7 GB of clones, writes bench/COMMITS.md, ~15 min
 ```
+
+There are two benchmarks. `run.py` uses labelled datasets of raw model output.
+`commits.py` uses real commits from open-source repos, which is closer to what
+tellstrip actually sees. They disagree a lot, and the second one is the one to
+trust; see [Real commits](#real-commits) below.
 
 For each rule, `run.py` counts findings per 1,000 lines of human code and of
 AI code. **Lift** is the ratio between the two. A useful rule has high lift
@@ -50,11 +56,49 @@ would flag in code nobody would call slop.
   StarCoder). Today's assistants write differently, and in agent mode they add
   the hedging that TS3xx targets.
 
-A better corpus would be real AI-assisted commits from open-source repos, for
-example ones labelled through co-author trailers. That's the next step for the
-benchmark.
+That's what the real-commit benchmark is for.
+
+## Real commits
+
+`commits.py` takes commits from nine Python projects whose history marks
+AI-written work: aider (which commits as "Name (aider)"), pydantic-ai,
+browser-use, openai-agents-python, Anthropic's agent SDK, the MCP Python SDK,
+music-assistant, simonw/llm and halo. A commit is AI-labelled when it has a
+Claude, Copilot, Cursor or Codex co-author trailer, "Generated with Claude
+Code", or aider's author tag. It's compared with two baselines:
+
+- **Unlabelled commits from the same repos and months.** Same codebase, same
+  style. But reading the hits makes it obvious that many of these were
+  AI-assisted too; most people don't add the trailer. So this baseline
+  understates the gap.
+- **Pre-AI human commits:** flask, requests, rich, celery and black before
+  Copilot's preview in June 2021. Certainly human, but different projects and
+  an older style.
+
+Only the lines each commit added or changed are checked, the same as the
+pre-commit hook and the CI action do. Results are in [COMMITS.md](COMMITS.md).
+What they say:
+
+- **The gap is real but modest: about 2x, not 800x.** Merged code has been
+  read, edited and reviewed. With the opt-in rules off, AI-labelled commits
+  trip tellstrip about twice as often per line as pre-AI human commits.
+- **Swallowed exceptions (TS301) are the clearest signal**: 4.1x the pre-AI
+  rate. Narration comments (TS102) are 1.8x, and docstrings that restate the
+  name (TS201) 1.6x.
+- **The rules are precise even where lift is low.** A sample of TS102 hits from
+  both sides was all real narration (`# Generate PKCE parameters` over the line
+  that generates them). Humans write those comments too, just less often.
+- **TS104 (emoji in strings) and TS503 (long file) showed no lift** against
+  either baseline, and TS503 fired on 18-45% of all commits. Both are opt-in now.
+- **TS202 (docstring longer than the code) is era-dependent.** It's 2.6x the
+  unlabelled rate, but old library code with long Sphinx docstrings trips it
+  more than AI code does. It stays on, with that caveat.
+- TS306, TS308 and TS701 barely fire on single commits. TS701 can only see the
+  file itself here, so it's undercounted.
 
 ## What the numbers changed
+
+The real-commit run moved TS104 and TS503 to opt-in (see above).
 
 The first run showed TS401 (generic names) at 0.9x lift and TS501 (thin
 wrappers) at 0.6x on AIGCodeSet. Human competitive programmers write `tmp`,

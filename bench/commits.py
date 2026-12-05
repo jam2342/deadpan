@@ -1,15 +1,17 @@
 """Run tellstrip on real commits: ones labelled as AI-written, and the rest.
 
-    python bench/commits.py --clone                 # bare clones into bench/data/repos (~1.5 GB)
+    python bench/commits.py --clone                 # bare clones into bench/data/ (~1.7 GB)
     python bench/commits.py                         # writes bench/COMMITS.md
 
 A commit counts as AI-written when its message has a co-author trailer for
 Claude, Copilot, Cursor or Codex, or "Generated with Claude Code", or when
 aider made it (aider puts "(aider)" after the author's name). Every other
 commit in the same repo, from the same months, written by a person and not a
-bot, is the human side. Some of those were surely AI-assisted without saying
-so, so the human side is "not labelled", and real differences are larger than
-what this measures.
+bot, is the "unlabelled" side. Plenty of those were AI-assisted without
+saying so, which is why there's a third side: commits made before Copilot's
+preview (June 2021) in long-lived projects (flask, requests, rich, celery,
+black). Those are as close to certainly human as public code gets, though
+they come from different projects and an older style.
 
 Each commit is checked the way the pre-commit hook and the CI action see it:
 only the lines it added or changed count. The duplicate check (TS701) only
@@ -37,6 +39,10 @@ from tellstrip.core import RULE_NAMES, SourceFile  # noqa: E402
 from tellstrip.engine import Region, check  # noqa: E402
 
 REPOS_DIR = Path(__file__).parent / "data" / "repos"
+PRE_AI_DIR = Path(__file__).parent / "data" / "pre-ai"
+PRE_AI_REPOS = ["pallets/flask", "psf/requests", "Textualize/rich", "celery/celery", "psf/black"]
+PRE_AI_CUTOFF = 1624924800  # 2021-06-29, GitHub Copilot's technical preview
+SIDES = {"pre-ai": "Pre-AI human", "unlabelled": "Unlabelled, same repos", "ai": "AI-labelled"}
 REPOS = [
     "Aider-AI/aider", "anthropics/claude-agent-sdk-python", "browser-use/browser-use",
     "modelcontextprotocol/python-sdk", "music-assistant/server", "openai/openai-agents-python",
@@ -58,7 +64,7 @@ def git(repo: Path, *args: str) -> str:
 class Commit:
     repo: str
     sha: str
-    ai: bool
+    side: str
     when: int
 
 
@@ -72,23 +78,29 @@ def label_commits(repo: Path) -> list[Commit]:
         if BOT.search(author):
             continue
         ai = "(aider)" in author or bool(AI_TRAILER.search(body))
-        commits.append(Commit(repo.name, sha, ai, int(when)))
+        commits.append(Commit(repo.name, sha, "ai" if ai else "unlabelled", int(when)))
     return commits
 
 
 def pick(commits: list[Commit], per_class: int, rng: random.Random) -> list[Commit]:
-    ai = [c for c in commits if c.ai]
+    ai = [c for c in commits if c.side == "ai"]
     if not ai:
         return []
     # Same era for both sides: style, tooling and the codebase itself drift.
     start = min(c.when for c in ai)
-    human = [c for c in commits if not c.ai and c.when >= start]
+    human = [c for c in commits if c.side == "unlabelled" and c.when >= start]
     return rng.sample(ai, min(per_class, len(ai))) + rng.sample(human, min(per_class, len(human)))
+
+
+def pick_pre_ai(commits: list[Commit], per_class: int, rng: random.Random) -> list[Commit]:
+    old = [Commit(c.repo, c.sha, "pre-ai", c.when) for c in commits
+           if c.side == "unlabelled" and c.when < PRE_AI_CUTOFF]
+    return rng.sample(old, min(per_class, len(old)))
 
 
 @dataclass
 class Result:
-    ai: bool
+    side: str
     repo: str
     added: int = 0
     files: int = 0
@@ -97,7 +109,7 @@ class Result:
 
 def scan_commit(args: tuple[Path, Commit]) -> Result | None:
     repo, commit = args
-    result = Result(commit.ai, commit.repo)
+    result = Result(commit.side, commit.repo)
     try:
         parent = git(repo, "rev-parse", f"{commit.sha}^").strip()
     except subprocess.CalledProcessError:
@@ -141,9 +153,9 @@ def scan_commit(args: tuple[Path, Commit]) -> Result | None:
     return result
 
 
-def clone(target: Path) -> None:
+def clone(target: Path, repos: list[str]) -> None:
     target.mkdir(parents=True, exist_ok=True)
-    for name in REPOS:
+    for name in repos:
         dest = target / name.replace("/", "_")
         if dest.exists():
             print(f"have {name}", file=sys.stderr)
@@ -153,40 +165,44 @@ def clone(target: Path) -> None:
 
 
 def report(results: list[Result], args: argparse.Namespace) -> str:
-    sides = {True: [r for r in results if r.ai], False: [r for r in results if not r.ai]}
+    sides = {k: [r for r in results if r.side == k] for k in SIDES}
     lines = {k: sum(r.added for r in v) for k, v in sides.items()}
     totals = {k: sum((r.hits for r in v), Counter()) for k, v in sides.items()}
 
-    def rate(ai: bool, code: str) -> float:
-        return 1000 * totals[ai][code] / lines[ai] if lines[ai] else 0.0
+    def rate(side: str, code: str | None = None) -> float:
+        count = totals[side][code] if code else sum(totals[side].values())
+        return 1000 * count / lines[side] if lines[side] else 0.0
 
-    def share(ai: bool, code: str | None = None) -> float:
-        group = sides[ai]
+    def share(side: str, code: str | None = None) -> float:
+        group = sides[side]
         hit = [r for r in group if (r.hits[code] if code else sum(r.hits.values()))]
         return len(hit) / len(group) if group else 0.0
+
+    def lift(ai: float, base: float) -> str:
+        if ai == 0 and base == 0:
+            return "-"
+        return "only AI" if base == 0 else f"{ai / base:.1f}x"
 
     out = ["# tellstrip on real commits", "",
            f"Generated by `bench/commits.py --per-class {args.per_class} --seed {args.seed}`. "
            "Only lines each commit added or changed are checked. Rates are findings per 1,000 added "
-           "Python lines; lift = AI rate / human rate. See the docstring in commits.py for how commits "
-           "are labelled.", "",
-           "| Repo | AI commits | Human commits |", "|---|---:|---:|"]
+           "Python lines. Lift compares the AI-labelled rate with each baseline. The docstring in "
+           "commits.py explains how commits are labelled.", "",
+           "| Repo | " + " | ".join(SIDES.values()) + " |", "|---|---:|---:|---:|"]
     for repo in sorted({r.repo for r in results}):
-        out.append(f"| {repo} | {sum(r.ai for r in results if r.repo == repo)} | "
-                   f"{sum(not r.ai for r in results if r.repo == repo)} |")
-    out += ["", f"Added Python lines: {lines[True]:,} AI, {lines[False]:,} human.", "",
-            "| Rule | Human / kloc | AI / kloc | Lift | Human commits hit | AI commits hit |",
-            "|---|---:|---:|---:|---:|---:|"]
-    for code, name in RULE_NAMES.items():
-        h, a = rate(False, code), rate(True, code)
-        if not (totals[True][code] or totals[False][code]):
+        out.append(f"| {repo} | " + " | ".join(str(sum(r.side == k for r in results if r.repo == repo))
+                                              for k in SIDES) + " |")
+    out += ["", "Added Python lines: " + ", ".join(f"{lines[k]:,} {v.lower()}" for k, v in SIDES.items()) + ".", "",
+            "| Rule | Pre-AI / kloc | Unlabelled / kloc | AI / kloc | Lift vs pre-AI | Lift vs unlabelled "
+            "| Commits hit (pre-AI / unlabelled / AI) |",
+            "|---|---:|---:|---:|---:|---:|---:|"]
+    for code, name in [*RULE_NAMES.items(), (None, "any rule")]:
+        if code and not any(totals[k][code] for k in SIDES):
             continue
-        lift = "only AI" if h == 0 else f"{a / h:.1f}x"
-        out.append(f"| {code} {name} | {h:.2f} | {a:.2f} | {lift} | {share(False, code):.1%} | {share(True, code):.1%} |")
-    h, a = sum(totals[False].values()), sum(totals[True].values())
-    out.append(f"| any rule | {1000 * h / max(lines[False], 1):.2f} | {1000 * a / max(lines[True], 1):.2f} | "
-               f"{(a / lines[True]) / (h / lines[False]) if h and lines[True] else 0:.1f}x | "
-               f"{share(False):.1%} | {share(True):.1%} |")
+        p, u, a = rate("pre-ai", code), rate("unlabelled", code), rate("ai", code)
+        label = f"{code} {name}" if code else f"**{name}**"
+        out.append(f"| {label} | {p:.2f} | {u:.2f} | {a:.2f} | {lift(a, p)} | {lift(a, u)} | "
+                   f"{share('pre-ai', code):.0%} / {share('unlabelled', code):.0%} / {share('ai', code):.0%} |")
     out.append("")
     return "\n".join(out)
 
@@ -195,20 +211,28 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--clone", action="store_true", help="bare-clone the repos first")
     parser.add_argument("--repos-dir", type=Path, default=REPOS_DIR)
+    parser.add_argument("--pre-ai-dir", type=Path, default=PRE_AI_DIR)
     parser.add_argument("--per-class", type=int, default=150, help="commits per side per repo")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--out", type=Path, default=Path(__file__).parent / "COMMITS.md")
     args = parser.parse_args()
     if args.clone:
-        clone(args.repos_dir)
+        clone(args.repos_dir, REPOS)
+        clone(args.pre_ai_dir, PRE_AI_REPOS)
     rng = random.Random(args.seed)
     jobs = []
     for repo in sorted(p for p in args.repos_dir.iterdir() if p.is_dir()):
         chosen = pick(label_commits(repo), args.per_class, rng)
-        print(f"{repo.name}: {sum(c.ai for c in chosen)} AI, {sum(not c.ai for c in chosen)} human",
-              file=sys.stderr)
+        print(f"{repo.name}: {sum(c.side == 'ai' for c in chosen)} AI, "
+              f"{sum(c.side == 'unlabelled' for c in chosen)} unlabelled", file=sys.stderr)
         jobs += [(repo, c) for c in chosen]
+    if args.pre_ai_dir.is_dir():
+        for repo in sorted(p for p in args.pre_ai_dir.iterdir() if p.is_dir()):
+            # Twice the sample, so the baseline has about as many lines as each other side.
+            chosen = pick_pre_ai(label_commits(repo), 2 * args.per_class, rng)
+            print(f"{repo.name}: {len(chosen)} pre-AI", file=sys.stderr)
+            jobs += [(repo, c) for c in chosen]
     with ProcessPoolExecutor(args.workers) as pool:
         results = [r for r in pool.map(scan_commit, jobs, chunksize=4) if r is not None and r.files]
     args.out.write_text(report(results, args), encoding="utf-8")
