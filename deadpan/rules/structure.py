@@ -14,7 +14,7 @@ from ..clones import body_without_docstring
 from ..core import Finding, SourceFile
 from ..index import file_occurrences
 
-CODES = ("DP501", "DP502")
+CODES = ("DP501", "DP502", "DP503")
 
 
 def _uses(src: SourceFile, name: str) -> int:
@@ -57,6 +57,7 @@ def _functions(tree: ast.Module) -> Iterator[ast.FunctionDef | ast.AsyncFunction
 
 
 def check(src: SourceFile) -> Iterator[Finding]:
+    yield from _long_file(src)
     exported = _exported(src)
 
     for node in _functions(src.tree):
@@ -93,3 +94,19 @@ def check(src: SourceFile) -> Iterator[Finding]:
         if _uses(src, name) == 1:
             yield src.finding(stmt.lineno, stmt.col_offset, "DP502",
                               f"constant `{name}` is used once; inline it unless the name explains the value")
+
+
+def _long_file(src: SourceFile) -> Iterator[Finding]:
+    """DP503: the file is already past the limit and this change adds to it.
+
+    Agents append: a new function goes at the bottom of whatever file is open,
+    so the biggest file keeps growing. A file that's merely long isn't news,
+    so this only fires when a change makes it longer.
+    """
+    size = len(src.lines)
+    if not src.growth or src.growth <= 0 or size <= src.config.max_file_lines:
+        return
+    line = next((n for n in range(1, size + 1) if src.in_region(n)), 1)
+    yield src.finding(line, 0, "DP503",
+                      f"this file is {size} lines (limit {src.config.max_file_lines}) and the change adds "
+                      f"{src.growth} more; put new code in a new module instead")

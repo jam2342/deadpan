@@ -63,6 +63,16 @@ as models do. Both rules moved to opt-in. After that, the share of samples
 with any finding went from 10% human / 14% AI to 2% / 8% on AIGCodeSet, and
 from 8% / 33% to 1% / 24% on SemEval.
 
+DP306, DP307, DP308 and DP503 can't be measured here at all: the samples
+have no pyproject, hardly any annotations, no mocks and no git history. For
+them we've only checked false positives. On CPython's standard library plus
+requests, httpx, rich, flask, fastapi, celery and black, they fire 15 times
+in total. Each hit is a real mismatch between what the code declares and what
+it checks (an annotation that says `str` on a parameter the code tests for
+None, a fallback for a required package). A few are kept on purpose:
+unittest's hasattr checks cover subclasses that skip `super().__init__`.
+Whether they single out AI code is still an open question.
+
 DP701 (duplicate functions) needs a whole repo to compare against, and every
 sample here is one file, so it can only catch copies inside that file. Its
 numbers in RESULTS.md undercount it badly.

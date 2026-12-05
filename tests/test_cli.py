@@ -284,3 +284,50 @@ def test_fingerprint_cache_is_written_and_invalidated(repo, capsys):
     assert "deadpan_cache" not in repo.git("status", "--porcelain")
     (repo.path / "util.py").write_text(HELPER.replace('","', '";"') + "\n")  # stale entry must not match
     assert "DP701" not in run(capsys, "--all", "--select", "DP701")[1]
+
+
+# DP503 long-file
+
+LONG = "".join(f"x{i} = {i}\n" for i in range(30))
+
+
+@pytest.fixture
+def long_repo(repo):
+    (repo.path / "pyproject.toml").write_text("[tool.deadpan]\nmax-file-lines = 20\n")
+    (repo.path / "big.py").write_text(LONG)
+    repo.git("add", ".")
+    repo.git("commit", "-q", "-m", "big")
+    return repo
+
+
+def test_growing_a_long_file_is_reported(long_repo, capsys):
+    (long_repo.path / "big.py").write_text(LONG + "y = 1\nz = 2\n")
+    code, out, _ = run(capsys, "--changed", "--select", "DP503")
+    assert "big.py:31:1: DP503" in out
+    assert "32 lines (limit 20)" in out and "adds 2 more" in out
+
+
+def test_shrinking_or_editing_a_long_file_is_fine(long_repo, capsys):
+    lines = LONG.splitlines(keepends=True)
+    (long_repo.path / "big.py").write_text("".join(lines[5:]) + "y = 1\n")  # -5 +1
+    assert "DP503" not in run(capsys, "--changed", "--select", "DP503")[1]
+    (long_repo.path / "big.py").write_text(LONG.replace("x3 = 3", "x3 = 4"))  # net 0
+    assert "DP503" not in run(capsys, "--changed", "--select", "DP503")[1]
+
+
+def test_new_long_file_counts_as_all_growth(long_repo, capsys):
+    (long_repo.path / "new.py").write_text(LONG)
+    code, out, _ = run(capsys, "--changed", "--select", "DP503")
+    assert "new.py:1:1: DP503" in out and "adds 30 more" in out
+
+
+def test_long_file_needs_a_git_scope(long_repo, capsys):
+    assert "DP503" not in run(capsys, "big.py", "--select", "DP503")[1]
+
+
+def test_long_file_growth_survives_a_rename(long_repo, capsys):
+    long_repo.git("mv", "big.py", "huge.py")
+    (long_repo.path / "huge.py").write_text(LONG + "y = 1\n")
+    long_repo.git("add", "huge.py")
+    code, out, _ = run(capsys, "--staged", "--select", "DP503")
+    assert "huge.py:31:1: DP503" in out and "adds 1 more" in out

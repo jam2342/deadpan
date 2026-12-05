@@ -80,6 +80,25 @@ def changed_lines(root: Path, mode: str, ref: str | None = None) -> dict[Path, s
     return lines
 
 
+def line_growth(root: Path, mode: str, ref: str | None = None) -> dict[Path, int]:
+    """Lines added minus lines removed, per file. Untracked files aren't listed;
+    all of their lines are new."""
+    out = _git("diff", "--numstat", "-z", "--no-color", "--no-ext-diff", "--diff-filter=ACMR",
+               *_diff_args(root, mode, ref), cwd=root)
+    growth: dict[Path, int] = {}
+    fields = out.split("\0")
+    i = 0
+    while i < len(fields) - 1:
+        added, deleted, path = fields[i].split("\t", 2)
+        i += 1
+        if not path:  # a rename: old and new path follow as their own fields
+            path = fields[i + 1]
+            i += 2
+        if added != "-":  # "-" marks a binary file
+            growth[(root / path).resolve()] = int(added) - int(deleted)
+    return growth
+
+
 def staged_text(root: Path, path: Path) -> str:
     rel = path.resolve().relative_to(root.resolve()).as_posix()
     return _git("show", f":{rel}", cwd=root)

@@ -14,7 +14,7 @@ from . import __version__, report
 from .config import OPT_IN, load_config
 from .core import RULE_NAMES, RULE_SUMMARY, Finding, SourceFile, split_lines
 from .engine import Region, UnsafeFix, check, fix
-from .files import GitError, changed_lines, repo_root, scoped_files, staged_text, walk_python_files
+from .files import GitError, changed_lines, line_growth, repo_root, scoped_files, staged_text, walk_python_files
 from .index import ProjectIndex
 
 
@@ -104,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     staged_mode = args.staged and not args.fix
     root: Path | None = None
     line_map: dict[Path, set[int]] | None = None
+    growth: dict[Path, int] | None = None
     try:
         if args.paths:
             files = list(walk_python_files(args.paths, config))
@@ -118,6 +119,7 @@ def main(argv: list[str] | None = None) -> int:
             candidates = scoped_files(root, mode, args.since)
             if not args.whole_file:
                 line_map = changed_lines(root, mode, args.since)
+            growth = line_growth(root, mode, args.since)
             files = [p for p in candidates
                      if p.suffix in (".py", ".pyi") and not config.is_excluded(p) and (staged_mode or p.is_file())]
     except GitError as exc:
@@ -151,8 +153,12 @@ def main(argv: list[str] | None = None) -> int:
     for path, (text, encoding) in texts.items():
         shown = _display(path)
 
-        def make_source(t: str, shown: str = shown) -> SourceFile:
-            return SourceFile(shown, t, config, index)
+        def make_source(t: str, shown: str = shown, path: Path = path) -> SourceFile:
+            made = SourceFile(shown, t, config, index)
+            if growth is not None:
+                # Not in the diff means untracked, so every line is new.
+                made.growth = growth.get(path.resolve(), len(made.lines))
+            return made
 
         src = make_source(text)
         try:

@@ -230,3 +230,138 @@ def test_small_functions_are_not_duplicates():
 def test_kwargs_unpacking_fingerprints():
     code = "def a(**kw):\n    x = f(**kw)\n    y = g(x, **kw)\n    z = h(y)\n    w = k(z)\n    return w\n"
     assert codes(code + "\n\n" + code.replace("def a", "def b")) == ["DP701", "DP701"]
+
+
+# DP306 import-fallback
+
+def _project(tmp_path, deps, extra=""):
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "app"\ndependencies = [' + ", ".join(f'"{d}"' for d in deps) + "]\n" + extra)
+    return tmp_path
+
+
+def test_import_fallback_on_required_package(tmp_path):
+    root = _project(tmp_path, ["requests>=2", "PyYAML"])
+    code = "try:\n    import requests\nexcept ImportError:\n    requests = None\n"
+    assert codes(code, root=root) == ["DP306"]
+    assert codes(code.replace("requests", "yaml"), root=root) == ["DP306"]  # PyYAML imports as yaml
+
+
+def test_import_fallback_leaves_optional_and_conditional_deps(tmp_path):
+    root = _project(tmp_path, ['tomli; python_version < "3.11"'],
+                    '[project.optional-dependencies]\nfast = ["orjson"]\n')
+    for module in ("tomli", "orjson", "numpy"):
+        assert codes(f"try:\n    import {module}\nexcept ImportError:\n    {module} = None\n", root=root) == []
+
+
+def test_import_fallback_leaves_from_imports_and_submodules(tmp_path):
+    root = _project(tmp_path, ["urllib3"])
+    # Names move between versions and contrib modules need extras; those can fail.
+    assert codes("try:\n    from urllib3 import Thing\nexcept ImportError:\n    Thing = None\n", root=root) == []
+    assert codes("try:\n    import urllib3.contrib.socks\nexcept ImportError:\n    pass\n", root=root) == []
+
+
+def test_import_fallback_reads_requirements_txt(tmp_path):
+    (tmp_path / "requirements.txt").write_text("# deps\n-r base.txt\nbeautifulsoup4==4.12\n")
+    code = "try:\n    import bs4\nexcept (ImportError, ModuleNotFoundError):\n    raise SystemExit('pip install bs4')\n"
+    assert codes(code, root=tmp_path) == ["DP306"]
+
+
+# DP307 impossible-guard
+
+def test_isinstance_repeating_annotation():
+    code = '''
+    def scale(values: list[float], factor: int) -> list[float]:
+        if isinstance(values, list):
+            return [v * factor for v in values]
+        return []
+    '''
+    assert codes(code) == ["DP307"]
+
+
+def test_none_check_on_non_optional_param():
+    assert codes("def f(name: str) -> str:\n    if name is None:\n        return ''\n    return name\n") == ["DP307"]
+
+
+def test_guards_that_are_allowed():
+    allowed = [
+        "def f(x: str | None):\n    if x is None:\n        return\n",
+        "def f(x: str = None):\n    if x is None:\n        return\n",
+        "def f(x: float):\n    if isinstance(x, float):\n        return x\n",          # ints are allowed too
+        "def f(x: Any):\n    if isinstance(x, str):\n        return x\n",
+        "def f(x: str):\n    assert isinstance(x, str)\n",                            # narrowing for a checker
+        "def f(x: str):\n    if not isinstance(x, str):\n        raise TypeError(x)\n",   # loud validation
+        "def f(x: str):\n    x = g(x)\n    if x is None:\n        return\n",          # rebound
+        "def f(x: Alias):\n    if x is None:\n        return\n",                      # alias may be Optional
+        "def f(user: User = Depends(get_user)):\n    if user is None:\n        return\n",
+        "T = TypeVar('T')\ndef f(x: T):\n    if isinstance(x, T):\n        return x\n",
+    ]
+    for code in allowed:
+        assert codes(code) == [], code
+
+
+def test_hasattr_on_attribute_init_sets():
+    code = '''
+    class Cache:
+        def __init__(self):
+            self.items = {}
+
+        def get(self, key):
+            if hasattr(self, "items"):
+                return self.items.get(key)
+
+        def __repr__(self):
+            return f"Cache({len(self.items) if hasattr(self, 'items') else '?'})"
+    '''
+    assert codes(code) == ["DP307"]  # __repr__ can run before __init__ finishes, so it's exempt
+
+
+def test_hasattr_on_conditionally_set_attribute():
+    code = '''
+    class Cache:
+        def __init__(self, warm):
+            if warm:
+                self.items = {}
+
+        def get(self, key):
+            if hasattr(self, "items"):
+                return self.items.get(key)
+    '''
+    assert codes(code) == []
+
+
+# DP308 mock-only-test
+
+def test_mock_only_test(tmp_path):
+    code = '''
+    from unittest.mock import Mock
+
+    def test_fetch_user():
+        client = Mock()
+        client.get.return_value = {"id": 1}
+        response = client.get("/users/1")
+        assert response == {"id": 1}
+        client.get.assert_called_once_with("/users/1")
+    '''
+    assert codes(code, root=tmp_path) == []  # not a test file
+    src = source(code, path=str(tmp_path / "tests" / "test_api.py"), root=tmp_path)
+    assert [f.code for f in check(src)] == ["DP308"]
+
+
+def test_tests_that_reach_real_code_are_fine(tmp_path):
+    cases = [
+        "def test_x():\n    client = Mock()\n    svc = Service(client)\n    svc.run()\n    client.get.assert_called_once()\n",
+        "def test_x():\n    m = Mock()\n    with patch('app.client', m):\n        pass\n    assert m.called\n",
+        "def test_x(service):\n    m = Mock()\n    service.client = m\n    assert service.status == m.return_value\n",
+        "def test_x(monkeypatch):\n    m = Mock()\n    monkeypatch.setattr('app.c', m)\n    assert m.called\n",
+        "def test_x():\n    m = Mock()\n    m()\n",  # asserts nothing
+    ]
+    for code in cases:
+        src = source(code, path=str(tmp_path / "tests" / "test_api.py"), root=tmp_path)
+        assert [f.code for f in check(src)] == [], code
+
+
+def test_tests_of_a_mock_library_are_exempt(tmp_path):
+    code = "def test_x():\n    m = Mock()\n    m(1)\n    m.assert_called_with(1)\n"
+    src = source(code, path=str(tmp_path / "tests" / "testmock" / "test_calls.py"), root=tmp_path)
+    assert check(src) == []

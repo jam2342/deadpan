@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 from collections.abc import Iterator
 
+from ..clones import is_test_file
 from ..core import Finding, SourceFile
 
 CODES = ("DP301", "DP302", "DP303", "DP304", "DP305")
@@ -122,11 +123,6 @@ def _mentions_test_runner(test: ast.expr) -> bool:
     return False
 
 
-def _is_test_file(path: str) -> bool:
-    name = path.replace("\\", "/").rsplit("/", 1)[-1]
-    return name.startswith("test_") or name.endswith("_test.py") or name == "conftest.py" or "/tests/" in path
-
-
 def check(src: SourceFile) -> Iterator[Finding]:
     parents_seen: set[int] = set()  # inner nodes of a fallback chain we've already reported
     for node in ast.walk(src.tree):
@@ -150,7 +146,7 @@ def check(src: SourceFile) -> Iterator[Finding]:
                 yield src.finding(node.lineno, node.col_offset, "DP303",
                                   f"tries several keys ({shown}) for one value; pick the real one")
 
-        elif isinstance(node, ast.If) and not _is_test_file(src.path) and _mentions_test_runner(node.test):
+        elif isinstance(node, ast.If) and not is_test_file(src.abspath, str(src.config.root)) and _mentions_test_runner(node.test):
             yield src.finding(node.lineno, node.col_offset, "DP304",
                               "production code checks whether tests are running", severity="error")
 

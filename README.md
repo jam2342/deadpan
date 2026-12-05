@@ -78,9 +78,13 @@ Run `deadpan --list-rules` for the full list.
 | DP303 | Guessing key spellings: `d.get("user_id") or d.get("userId")` | warn |
 | DP304 | Special-casing tests: `if "pytest" in sys.modules`, `# hardcoded so the test passes` | error |
 | DP305 | `get_user = fetch_user` aliases | warn, opt-in |
+| DP306 | `try: import requests` / `except ImportError` when `requests` is a required dependency | warn |
+| DP307 | Guards the code already rules out: `isinstance(x, str)` on `x: str`, `if name is None` on `name: str`, `hasattr(self, "x")` when `__init__` always sets it | warn |
+| DP308 | A test that builds mocks, asserts on them, and never calls the code it's meant to test | warn |
 | DP401 | Generic names: `processed_list`, `data2` anywhere; `data`, `result` in long functions | warn, opt-in |
 | DP501 | A function that only forwards its arguments to another call, used once | warn, opt-in |
 | DP502 | Constant used once | warn, opt-in |
+| DP503 | A change that makes a file over `max-file-lines` (1,000) even longer | warn |
 | DP601 | `# Example usage:` block at the end of a module | fix |
 | DP602 | `if __name__ == "__main__":` that only demos the module | fix with `--strip-main` |
 | DP701 | A function whose body already exists elsewhere in the repo, apart from names | warn |
@@ -184,6 +188,7 @@ generic-names = ["payload", "blob"]    # more names for DP401
 allowed-names = ["data"]               # names DP401 should accept
 strip-main = false                     # let --fix remove demo __main__ blocks
 narration-threshold = 0.6              # how much of a comment the code must already say
+max-file-lines = 1000                  # DP503 limit
 ```
 
 `.venv/`, `node_modules/`, `build/`, `dist/`, `__pycache__/`, `*.egg-info/`
@@ -206,6 +211,16 @@ To silence one line, add `# deadpan: ignore` (every rule) or
   numbers can't show.
 - DP501/DP502 count names across the whole repo by plain word matching. That
   overcounts, so they miss some cases rather than flag code that's used elsewhere.
+- DP306 reads `[project].dependencies`, Poetry's dependencies and
+  `requirements.txt` at the project root. Optional extras and requirements
+  with an environment marker don't count, and neither does
+  `from pkg import name`, since names move between versions.
+- DP307 trusts annotations it can see: builtins and classes in the same file.
+  A type alias imported from elsewhere might include None, so it's skipped.
+  `assert isinstance(...)` and `if not isinstance(...): raise TypeError` are
+  deliberate (type narrowing, input validation), so they're left alone too.
+- DP503 needs a git scope (`--staged`, `--changed`, `--since`), because "this
+  change makes the file longer" means nothing for a plain path.
 - DP701 only catches copies that match once locals are renamed and the
   docstring and annotations are dropped. A copy with one extra line, or a
   different constant, slips through. Functions under 4 statements or 5 lines

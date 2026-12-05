@@ -28,9 +28,13 @@ RULE_NAMES = {
     "DP303": "guessing-fallback",
     "DP304": "test-special-case",
     "DP305": "redundant-alias",
+    "DP306": "import-fallback",
+    "DP307": "impossible-guard",
+    "DP308": "mock-only-test",
     "DP401": "generic-name",
     "DP501": "thin-wrapper",
     "DP502": "single-use-constant",
+    "DP503": "long-file",
     "DP601": "example-usage-block",
     "DP602": "demo-main-block",
     "DP701": "duplicate-function",
@@ -49,9 +53,13 @@ RULE_SUMMARY = {
     "DP303": "warn  Tries several keys for one value: d.get('a') or d.get('A').",
     "DP304": "error Code or comment special-cases tests.",
     "DP305": "warn  Module-level alias for a function or class defined right there.",
+    "DP306": "warn  try/except ImportError around a package the project requires.",
+    "DP307": "warn  isinstance/None/hasattr check the annotations or __init__ already settle.",
+    "DP308": "warn  Test that only asserts on mocks it built and never runs real code.",
     "DP401": "warn  Generic variable name: data, result, temp, processed_list...",
     "DP501": "warn  Function that only forwards its arguments to another call, used once.",
     "DP502": "warn  Constant used once.",
+    "DP503": "warn  Change makes a file that's already over max-file-lines longer.",
     "DP601": "fix   \"# Example usage\" block at the end of a module.",
     "DP602": "warn  Demo-only __main__ block (fixable with --strip-main).",
     "DP701": "warn  Function with the same body as one that already exists, names aside.",
@@ -122,6 +130,7 @@ class SourceFile:
         self.config = config
         self.index = index
         self.in_region = lambda line: True  # the engine narrows this to the changed lines
+        self.growth: int | None = None  # lines the change adds, net; None outside a git scope
         self.lines = split_lines(text)
         self.line_starts = []
         pos = 0
@@ -143,6 +152,15 @@ class SourceFile:
     @cached_property
     def tree(self) -> ast.Module:
         return ast.parse(self.text, filename=self.path)
+
+    @cached_property
+    def nodes(self) -> list[ast.AST]:
+        """Every node in the tree, walked once and shared by the rules."""
+        return list(ast.walk(self.tree))
+
+    def segment(self, node: ast.AST) -> str:
+        """The source lines a node spans."""
+        return self.text[self.line_starts[node.lineno - 1]:self.line_starts[min(node.end_lineno, len(self.lines))]]
 
     @cached_property
     def tokens(self) -> list[tokenize.TokenInfo]:

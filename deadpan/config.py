@@ -30,6 +30,7 @@ class Config:
     allowed_names: set[str] = field(default_factory=set)  # removed from it
     strip_main: bool = False
     narration_threshold: float = 0.6
+    max_file_lines: int = 1000
     root: Path = field(default_factory=Path.cwd)
 
     def wants(self, code: str) -> bool:
@@ -90,7 +91,7 @@ def load_config(path: Path | None = None, start: Path | None = None) -> Config:
     if path.name == "pyproject.toml":
         raw = raw.get("tool", {}).get("deadpan", {})
     known = {"exclude", "select", "extend-select", "ignore", "generic-names", "allowed-names",
-             "strip-main", "narration-threshold"}
+             "strip-main", "narration-threshold", "max-file-lines"}
     unknown = set(raw) - known
     if unknown:
         raise ValueError(f"{path}: unknown deadpan setting(s): {', '.join(sorted(unknown))}")
@@ -103,5 +104,6 @@ def load_config(path: Path | None = None, start: Path | None = None) -> Config:
         allowed_names=set(raw.get("allowed-names", [])),
         strip_main=bool(raw.get("strip-main", False)),
         narration_threshold=float(raw.get("narration-threshold", 0.6)),
+        max_file_lines=int(raw.get("max-file-lines", 1000)),
         root=path.parent.resolve(),
     )
