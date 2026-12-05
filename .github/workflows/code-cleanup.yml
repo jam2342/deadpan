@@ -27,4 +27,4 @@ jobs:
         with:
           fetch-depth: 0  # --since needs the merge base
 
-      - uses: ./
+      - uses: jam2342/tellstrip@v0.1.0
