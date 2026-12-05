@@ -22,22 +22,27 @@ explains where each tell comes from and why the rules look the way they do.
 Python 3.11 or newer.
 
 ```sh
+pip install deadpan
+# or the latest from GitHub:
 pip install "deadpan @ git+https://github.com/jam2342/deadpan@main"
-# or, from a clone:
-pip install .
 ```
 
 ## Use it
 
 ```sh
-deadpan                     # check files you've changed (staged, unstaged, untracked)
+deadpan                     # check the lines you've changed (staged, unstaged, untracked)
 deadpan --dry-run           # same, plus a diff of what --fix would do
 deadpan --fix               # apply the safe fixes in place
-deadpan src/ scripts/x.py   # check specific paths
-deadpan --staged            # check what's about to be committed, as staged
-deadpan --since origin/main # check everything this branch changed
+deadpan --staged            # check the lines about to be committed, as staged
+deadpan --since origin/main # check the lines this branch changed
+deadpan src/ scripts/x.py   # check whole files
 deadpan --all               # the whole project
 ```
+
+The git modes only judge lines you added or changed. If you fix a typo in a
+five-year-old file, you hear about your typo, not about the file's history.
+Add `--whole-file` to see everything in the files you touched. Untracked files
+count as entirely new.
 
 Output looks like this:
 
@@ -104,10 +109,11 @@ With [pre-commit](https://pre-commit.com), add this to `.pre-commit-config.yaml`
 ```yaml
 repos:
   - repo: https://github.com/jam2342/deadpan
-    rev: main  # pin a tag or commit in real use
+    rev: v0.1.0
     hooks:
-      - id: deadpan       # blocks the commit on fixable issues
-      # - id: deadpan-fix # or: fix them automatically
+      - id: deadpan         # blocks the commit on fixable issues in staged lines
+      # - id: deadpan-fix   # or: fix them automatically
+      # - id: deadpan-files # whole files, for `pre-commit run --all-files`
 ```
 
 Without the framework, use the plain git hook:
@@ -125,15 +131,39 @@ commit. `git commit --no-verify` skips the hook once.
 
 ## Run it on pull requests
 
-[.github/workflows/code-cleanup.yml](.github/workflows/code-cleanup.yml) runs
-deadpan on the Python files each PR changes. It adds inline annotations,
-writes a job summary, and keeps a single comment on the PR up to date, with
-counts by rule, findings per file and the diff `--fix` would apply. It never
-pushes changes.
+deadpan ships as a GitHub Action. It checks the lines each PR changes, adds
+inline annotations, writes a job summary, and keeps a single comment on the PR
+up to date with counts by rule, findings per file and the diff `--fix` would
+apply. It never pushes changes.
 
-To use it in another repo, copy the workflow and swap `pip install .` for the
-`git+https` install line above. PRs from forks get a read-only token, so
-there's no comment on those, but the annotations and summary still show up.
+```yaml
+name: deadpan
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  deadpan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: jam2342/deadpan@v0.1.0
+        with:
+          fail-on: none      # or "fixable", or "any"
+          # args: --ignore DP401
+```
+
+Inputs: `since` (defaults to the PR's base branch), `args` (extra deadpan
+flags), `comment` (`true`), `fail-on` (`none`), `python-version` (`3.12`).
+Outputs: `findings` and `fixable` counts.
+
+GitHub shows at most 10 inline annotations of each kind per step, so deadpan
+uses all three kinds: errors for DP304, warnings for anything `--fix` can fix,
+notices for judgement calls. If there are still more, a note says how many were
+left out, and the comment lists everything. PRs from forks get a read-only
+token, so there's no comment on those; the annotations and summary still show up.
 
 ## Configure
 
@@ -180,6 +210,11 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 .venv/bin/deadpan deadpan/   # it should pass on its own code
 ```
+
+To release: bump `__version__` in `deadpan/__init__.py`, tag `vX.Y.Z`, and
+publish a GitHub release for the tag. [release.yml](.github/workflows/release.yml)
+checks the tag matches the version, builds, and uploads to PyPI with trusted
+publishing.
 
 ## License
 

@@ -121,7 +121,8 @@ def main(argv: list[str] | None = None) -> int:
             files = [p for p in candidates
                      if p.suffix in (".py", ".pyi") and not config.is_excluded(p) and (staged_mode or p.is_file())]
     except GitError as exc:
-        print(f"deadpan: {exc}. Pass file paths or run inside a git repository.", file=err)
+        hint = " Pass file paths or run inside a git repository." if "not a git repository" in str(exc) else ""
+        print(f"deadpan: {str(exc).splitlines()[0]}{hint}", file=err)
         return 2
 
     texts: dict[Path, tuple[str, str]] = {}

@@ -1,0 +1,53 @@
+name: release
+
+# Publishing a GitHub release builds deadpan and uploads it to PyPI through
+# trusted publishing: no API token is stored anywhere. PyPI has to know about
+# this workflow first (pypi.org > Your projects > Publishing > add a pending
+# publisher: owner jam2342, repo deadpan, workflow release.yml, environment pypi).
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check the tag matches the package version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(python -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('deadpan/__init__.py').read()).group(1))")
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Release tag $TAG doesn't match deadpan.__version__ ($version)"
+            exit 1
+          fi
+      - run: python -m pip install --quiet build twine
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/deadpan/
+    permissions:
+      id-token: write  # trusted publishing
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

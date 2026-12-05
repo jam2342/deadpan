@@ -1,0 +1,124 @@
+name: deadpan
+description: Find AI-generated artifacts in the Python lines a pull request changes, and comment on the PR.
+author: jam2342
+branding:
+  icon: eye-off
+  color: gray-dark
+
+inputs:
+  since:
+    description: Git ref to compare against. Defaults to the pull request's base branch.
+    default: ""
+  args:
+    description: Extra deadpan arguments, e.g. "--ignore DP401 --whole-file".
+    default: ""
+  comment:
+    description: Keep one comment on the pull request up to date with the findings.
+    default: "true"
+  fail-on:
+    description: 'Fail the job on "fixable" issues, on "any" finding, or "none" (just report).'
+    default: none
+  python-version:
+    description: Python used to run deadpan (3.11 or newer).
+    default: "3.12"
+  github-token:
+    description: Token for posting the comment. Needs pull-requests write permission.
+    default: ${{ github.token }}
+
+outputs:
+  findings:
+    description: Number of findings in the changed lines.
+    value: ${{ steps.scan.outputs.findings }}
+  fixable:
+    description: How many of them `deadpan --fix` would fix.
+    value: ${{ steps.scan.outputs.fixable }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install deadpan
+      shell: bash
+      run: python -m pip install --quiet "$GITHUB_ACTION_PATH"
+
+    - name: Scan the changed lines
+      id: scan
+      shell: bash
+      env:
+        SINCE: ${{ inputs.since }}
+        ARGS: ${{ inputs.args }}
+        REPORT: ${{ runner.temp }}/deadpan-report.md
+        JSON: ${{ runner.temp }}/deadpan.json
+      run: |
+        if [ -z "$SINCE" ]; then
+          if [ -z "$GITHUB_BASE_REF" ]; then
+            echo "::error title=deadpan::Run this on pull_request events, or set the 'since' input."
+            exit 1
+          fi
+          SINCE="origin/$GITHUB_BASE_REF"
+        fi
+        # Comparing with the base needs the merge base, which a shallow clone lacks.
+        if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+          git fetch --quiet --no-tags --unshallow origin
+        fi
+        # $ARGS is split on purpose so several flags can be passed.
+        deadpan --since "$SINCE" $ARGS --format github --exit-zero
+        deadpan --since "$SINCE" $ARGS --dry-run --format markdown --exit-zero > "$REPORT"
+        deadpan --since "$SINCE" $ARGS --format json --exit-zero > "$JSON"
+        cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+        python - "$JSON" >> "$GITHUB_OUTPUT" <<'PY'
+        import json, sys
+        findings = json.load(open(sys.argv[1]))["findings"]
+        print(f"findings={len(findings)}")
+        print(f"fixable={sum(f['fixable'] for f in findings)}")
+        PY
+
+    # Pull requests from forks get a read-only token and can't comment. They
+    # still get the annotations and the job summary.
+    - name: Comment on the pull request
+      if: >-
+        inputs.comment == 'true' && github.event.pull_request &&
+        github.event.pull_request.head.repo.full_name == github.repository
+      uses: actions/github-script@v9
+      env:
+        REPORT: ${{ runner.temp }}/deadpan-report.md
+      with:
+        github-token: ${{ inputs.github-token }}
+        script: |
+          const fs = require("fs");
+          const body = fs.readFileSync(process.env.REPORT, "utf8");
+          const marker = "<!-- deadpan-report -->";
+          const { owner, repo } = context.repo;
+          const issue_number = context.payload.pull_request.number;
+
+          const comments = await github.paginate(github.rest.issues.listComments, {
+            owner, repo, issue_number, per_page: 100,
+          });
+          const existing = comments.find(
+            (c) => c.user.type === "Bot" && c.body.startsWith(marker),
+          );
+          const clean = body.includes("No AI-style artifacts");
+
+          if (existing) {
+            await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+          } else if (!clean) {
+            // Don't open a thread just to say everything's fine.
+            await github.rest.issues.createComment({ owner, repo, issue_number, body });
+          }
+
+    - name: Apply fail-on
+      if: inputs.fail-on != 'none'
+      shell: bash
+      env:
+        FAIL_ON: ${{ inputs.fail-on }}
+        FINDINGS: ${{ steps.scan.outputs.findings }}
+        FIXABLE: ${{ steps.scan.outputs.fixable }}
+      run: |
+        case "$FAIL_ON" in
+          fixable) [ "$FIXABLE" -eq 0 ] || { echo "::error title=deadpan::$FIXABLE fixable issue(s). Run deadpan --fix."; exit 1; } ;;
+          any)     [ "$FINDINGS" -eq 0 ] || { echo "::error title=deadpan::$FINDINGS finding(s)."; exit 1; } ;;
+          *)       echo "::error title=deadpan::fail-on must be none, fixable or any (got '$FAIL_ON')"; exit 1 ;;
+        esac
