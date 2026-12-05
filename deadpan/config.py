@@ -14,8 +14,10 @@ DEFAULT_EXCLUDE = [
 ]
 
 
-# Rules with too many legitimate uses in human code to run by default.
-OPT_IN = frozenset({"DP305", "DP502"})
+# Rules that fire about as often on human code as on AI code, by the numbers
+# in bench/RESULTS.md. They're still useful as a team's house style; they just
+# don't single out AI output, so they don't run unless asked for.
+OPT_IN = frozenset({"DP305", "DP401", "DP501", "DP502"})
 
 
 @dataclass

@@ -1,0 +1,180 @@
+"""Measure how well each deadpan rule separates AI-written from human-written code.
+
+    uv run --with pyarrow python bench/run.py            # writes bench/RESULTS.md
+    uv run --with pyarrow python bench/run.py --per-class 3000
+
+For every rule and corpus it reports how often the rule fires per 1,000 lines
+of human code and of AI code. Lift is the ratio. A good rule fires far more on
+AI code (high lift) and rarely on human code (low human rate). The human rate
+on the standard library is the closest thing we have to a false-positive rate
+on real, carefully written code.
+
+See bench/README.md for what each corpus can and can't tell you.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import random
+import sys
+import sysconfig
+from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from deadpan.config import Config  # noqa: E402
+from deadpan.core import RULE_NAMES, SourceFile  # noqa: E402
+from deadpan.engine import check  # noqa: E402
+
+DATA = Path(__file__).parent / "data"
+COMMENT_RULES = {"DP101", "DP102", "DP103", "DP105"}
+CONFIG = Config(extend_select={"DP305", "DP502"})
+
+
+@dataclass
+class Tally:
+    samples: int = 0
+    unparsable: int = 0
+    lines: int = 0
+    hits: Counter = field(default_factory=Counter)  # code -> findings
+    flagged: Counter = field(default_factory=Counter)  # code -> samples hit; "*" -> samples hit by any rule
+
+
+def scan(code: str) -> tuple[int, Counter] | None:
+    src = SourceFile("sample.py", code, CONFIG)
+    try:
+        src.tree
+        found = check(src)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return None
+    return len(src.lines), Counter(f.code for f in found)
+
+
+def tally(codes: list[str], workers: int) -> Tally:
+    t = Tally()
+    with ProcessPoolExecutor(workers) as pool:
+        for result in pool.map(scan, codes, chunksize=64):
+            if result is None:
+                t.unparsable += 1
+                continue
+            lines, hits = result
+            t.samples += 1
+            t.lines += lines
+            t.hits.update(hits)
+            t.flagged.update(hits.keys())
+            if hits:
+                t.flagged["*"] += 1
+    return t
+
+
+def load_aigcodeset() -> tuple[list[str], list[str]]:
+    csv.field_size_limit(10**9)
+    human = [r["code"] for r in csv.DictReader(open(DATA / "aig_human.csv", newline="", encoding="utf-8"))]
+    ai = [r["code"] for r in csv.DictReader(open(DATA / "aig_llm.csv", newline="", encoding="utf-8"))]
+    return human, ai
+
+
+def load_semeval() -> tuple[list[str], list[str]]:
+    import pyarrow.parquet as pq
+
+    d = pq.read_table(DATA / "semeval_val.parquet", columns=["code", "label", "language"]).to_pydict()
+    human = [c for c, label, lang in zip(d["code"], d["label"], d["language"]) if lang == "Python" and label == 0]
+    ai = [c for c, label, lang in zip(d["code"], d["label"], d["language"]) if lang == "Python" and label == 1]
+    return human, ai
+
+
+def load_stdlib() -> list[str]:
+    lib = Path(sysconfig.get_paths()["stdlib"])
+    files = [p for p in lib.rglob("*.py")
+             if not any(part in {"test", "tests", "idlelib", "site-packages", "lib2to3", "__pycache__"}
+                        for part in p.relative_to(lib).parts)]
+    return [p.read_text(encoding="utf-8", errors="replace") for p in sorted(files)]
+
+
+def per_kloc(t: Tally, code: str) -> float:
+    return 1000 * t.hits[code] / t.lines if t.lines else 0.0
+
+
+def fmt_lift(h: float, a: float) -> str:
+    if a == 0 and h == 0:
+        return "-"
+    if h == 0:
+        return "only AI"
+    return f"{a / h:.1f}x"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--per-class", type=int, default=5000, help="samples per class from each dataset")
+    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--out", type=Path, default=Path(__file__).parent / "RESULTS.md")
+    args = parser.parse_args()
+    rng = random.Random(args.seed)
+
+    def sample(items: list[str]) -> list[str]:
+        return rng.sample(items, min(args.per_class, len(items)))
+
+    corpora: dict[str, tuple[Tally, Tally]] = {}
+    for name, loader in (("AIGCodeSet", load_aigcodeset), ("SemEval-2026", load_semeval)):
+        human, ai = loader()
+        print(f"{name}: scanning {min(len(human), args.per_class)} human / {min(len(ai), args.per_class)} AI",
+              file=sys.stderr)
+        corpora[name] = (tally(sample(human), args.workers), tally(sample(ai), args.workers))
+    print("stdlib: scanning", file=sys.stderr)
+    stdlib = tally(load_stdlib(), args.workers)
+
+    out = ["# deadpan benchmark", "",
+           f"Generated by `bench/run.py --per-class {args.per_class} --seed {args.seed}`. "
+           "Rates are findings per 1,000 lines. Lift = AI rate / human rate.", ""]
+    out.append("| Corpus | Human samples | AI samples | Human lines | AI lines | Unparsable (H / AI) |")
+    out.append("|---|---:|---:|---:|---:|---:|")
+    for name, (h, a) in corpora.items():
+        out.append(f"| {name} | {h.samples} | {a.samples} | {h.lines} | {a.lines} | {h.unparsable} / {a.unparsable} |")
+    out.append(f"| CPython stdlib (human only) | {stdlib.samples} files | | {stdlib.lines} | | {stdlib.unparsable} |")
+    out.append("")
+
+    header = "| Rule | " + " | ".join(f"{n} human | {n} AI | {n} lift" for n in corpora) + " | stdlib human |"
+    out.append(header)
+    out.append("|---|" + "---:|" * (3 * len(corpora) + 1))
+    for code, name in RULE_NAMES.items():
+        cells = []
+        for corpus, (h, a) in corpora.items():
+            hr, ar = per_kloc(h, code), per_kloc(a, code)
+            if corpus == "SemEval-2026" and code in COMMENT_RULES:
+                cells += [f"{hr:.2f}", f"{ar:.2f}", "n/a*"]
+            else:
+                cells += [f"{hr:.2f}", f"{ar:.2f}", fmt_lift(hr, ar)]
+        cells.append(f"{per_kloc(stdlib, code):.2f}")
+        out.append(f"| {code} {name} | " + " | ".join(cells) + " |")
+    out.append("")
+    out.append("\\* SemEval's human samples were normalized with an AST round trip, which strips comments "
+               "(see bench/README.md), so comment rules can't be compared on it.")
+    out.append("")
+
+    out.append("Share of samples with at least one finding:")
+    out.append("")
+    out.append("| Corpus | Human | AI |")
+    out.append("|---|---:|---:|")
+    for name, (h, a) in corpora.items():
+        h_any = _any_share(h)
+        a_any = _any_share(a)
+        out.append(f"| {name} | {h_any:.0%} | {a_any:.0%} |")
+    out.append("")
+
+    args.out.write_text("\n".join(out), encoding="utf-8")
+    print(f"wrote {args.out}", file=sys.stderr)
+    return 0
+
+
+def _any_share(t: Tally) -> float:
+    return t.flagged["*"] / t.samples if t.samples else 0.0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

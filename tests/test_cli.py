@@ -46,7 +46,7 @@ def test_check_exits_1_on_fixable(tmp_path, capsys, monkeypatch):
 
 def test_warnings_alone_exit_0_unless_strict(tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "a.py").write_text("processed_list = []\n")
+    (tmp_path / "a.py").write_text("# TODO: implement\nx = 1\n")
     assert run(capsys, "a.py")[0] == 0
     assert run(capsys, "a.py", "--strict")[0] == 1
     assert run(capsys, "a.py", "--strict", "--exit-zero")[0] == 0
@@ -153,7 +153,7 @@ def test_github_annotations_spread_over_levels_and_report_overflow(tmp_path, cap
     monkeypatch.chdir(tmp_path)
     fruit = "apple berry cherry date elder fig grape guava kiwi lemon lime mango olive peach pear".split()
     body = "".join(f"# Set the {name} count\n{name}_count = 0\n" for name in fruit)  # 15 fixable
-    body += "".join(f"def f{i}():\n    processed_list = []\n    return processed_list\n" for i in range(12))
+    body += "try:\n    x()\nexcept Exception:\n    pass\n" * 12  # 12 judgement calls
     body += "import sys\nif 'pytest' in sys.modules:\n    pass\n"  # 1 error
     (tmp_path / "a.py").write_text(body)
     _, out, _ = run(capsys, "a.py", "--format", "github")

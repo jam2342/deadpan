@@ -80,40 +80,49 @@ def test_alias_is_opt_in():
 
 # DP4xx naming
 
+DP401 = {"extend_select": {"DP401"}}
+DP501 = {"extend_select": {"DP501"}}
+
+
+def test_generic_names_are_opt_in():
+    assert codes("processed_list = []\n") == []
+
+
 def test_padded_names_always_flagged():
-    assert codes("processed_list = []\n") == ["DP401"]
-    assert codes("def f():\n    data2 = 1\n    return data2\n") == ["DP401"]
+    assert codes("processed_list = []\n", **DP401) == ["DP401"]
+    assert codes("def f():\n    data2 = 1\n    return data2\n", **DP401) == ["DP401"]
 
 
 def test_plain_generic_names_only_in_big_scopes():
     small = "def f(x):\n    result = x * 2\n    return result\n"
-    assert codes(small) == []
+    assert codes(small, **DP401) == []
     big = "def f(x):\n    result = x\n" + "    x += 1\n" * 20 + "    return result\n"
-    assert codes(big) == ["DP401"]
+    assert codes(big, **DP401) == ["DP401"]
 
 
 def test_loop_variables_are_fine():
-    assert codes("for item in items:\n    print(item)\n") == []
+    assert codes("for item in items:\n    print(item)\n", **DP401) == []
 
 
 def test_allowed_names_config():
-    assert codes("processed_list = []\n", allowed_names={"processed_list"}) == []
+    assert codes("processed_list = []\n", allowed_names={"processed_list"}, **DP401) == []
 
 
 # DP5xx structure
 
 def test_pass_through_wrapper_used_once():
     code = "def fetch(url):\n    return requests.get(url)\n\nfetch('x')\n"
-    assert codes(code) == ["DP501"]
+    assert codes(code) == []
+    assert codes(code, **DP501) == ["DP501"]
 
 
 def test_wrapper_used_twice_is_reuse():
     code = "def fetch(url):\n    return requests.get(url)\n\nfetch('x')\nfetch('y')\n"
-    assert codes(code) == []
+    assert codes(code, **DP501) == []
 
 
 def test_one_liner_that_transforms_is_fine():
-    assert codes("def area(r):\n    return 3.14159 * r * r\n\narea(2)\n") == []
+    assert codes("def area(r):\n    return 3.14159 * r * r\n\narea(2)\n", **DP501) == []
 
 
 def test_single_use_constant_is_opt_in():

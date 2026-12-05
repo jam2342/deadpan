@@ -78,11 +78,15 @@ Run `deadpan --list-rules` for the full list.
 | DP303 | Guessing key spellings: `d.get("user_id") or d.get("userId")` | warn |
 | DP304 | Special-casing tests: `if "pytest" in sys.modules`, `# hardcoded so the test passes` | error |
 | DP305 | `get_user = fetch_user` aliases | warn, opt-in |
-| DP401 | Generic names: `processed_list`, `data2` anywhere; `data`, `result` in long functions | warn |
-| DP501 | A function that only forwards its arguments to another call, used once | warn |
+| DP401 | Generic names: `processed_list`, `data2` anywhere; `data`, `result` in long functions | warn, opt-in |
+| DP501 | A function that only forwards its arguments to another call, used once | warn, opt-in |
 | DP502 | Constant used once | warn, opt-in |
 | DP601 | `# Example usage:` block at the end of a module | fix |
 | DP602 | `if __name__ == "__main__":` that only demos the module | fix with `--strip-main` |
+
+Opt-in rules fire about as often on human code as on AI code, by the
+[benchmark](bench/README.md). They can still be worth running as house style;
+turn them on with `extend-select`.
 
 ### What it leaves alone
 
@@ -152,7 +156,7 @@ jobs:
       - uses: jam2342/deadpan@v0.1.0
         with:
           fail-on: none      # or "fixable", or "any"
-          # args: --ignore DP401
+          # args: --ignore DP202
 ```
 
 Inputs: `since` (defaults to the PR's base branch), `args` (extra deadpan
@@ -172,8 +176,8 @@ In `pyproject.toml` (or a `.deadpan.toml` without the `[tool.deadpan]` header):
 ```toml
 [tool.deadpan]
 exclude = ["migrations/", "vendor/", "*_generated.py"]  # dirs end with "/"
-ignore = ["DP401"]                     # skip rules (prefixes work: "DP4")
-extend-select = ["DP305", "DP502"]     # turn on opt-in rules
+ignore = ["DP202"]                     # skip rules (prefixes work: "DP2")
+extend-select = ["DP401", "DP502"]     # turn on opt-in rules
 select = ["DP1"]                       # or run only these
 generic-names = ["payload", "blob"]    # more names for DP401
 allowed-names = ["data"]               # names DP401 should accept
@@ -192,12 +196,13 @@ To silence one line, add `# deadpan: ignore` (every rule) or
 
 - Python only for now. JS/TS would need a real parser (tree-sitter) to tell
   comments from regex and template literals, so it's not a regex hack away.
-- The comment rules are heuristics, tuned against 232 files of CPython's
-  standard library as a stand-in for careful human code. `--fix` would delete
-  100 comments there. A sample of them read like `# return the converted value`
-  above `return value`, plus a few borderline section labels. Rationale,
-  headers and attribute docs came through untouched. The warnings are
-  judgement calls, which is why they're warnings.
+- The rules are heuristics. [bench/](bench/README.md) measures each one
+  against labelled human and AI code and against CPython's standard library.
+  Narration comments (DP102) are the strongest signal there, at about 800x
+  more common in AI code. The same data is why four rules are opt-in. The
+  labelled sets are competitive-programming snippets, though, so the
+  error-handling rules barely get tested; the benchmark README says what the
+  numbers can't show.
 - DP501/DP502 count names across the whole repo by plain word matching. That
   overcounts, so they miss some cases rather than flag code that's used elsewhere.
 - deadpan can't see duplicated logic across files, which is the most expensive
