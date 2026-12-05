@@ -57,13 +57,38 @@ def _gh_escape(value: str, prop: bool = False) -> str:
     return value
 
 
+# GitHub shows at most 10 annotations of each level per step and silently
+# drops the rest. Spreading findings over three levels triples what's visible,
+# and the levels carry meaning: error = must fix, warning = deadpan can fix it,
+# notice = a judgement call.
+ANNOTATIONS_PER_LEVEL = 10
+
+
+def _level(f: Finding) -> str:
+    if f.severity == "error":
+        return "error"
+    return "warning" if f.fixable else "notice"
+
+
 def github(findings: list[Finding], files: int, diff: str = "", fixed: int = 0) -> str:
-    lines = []
+    by_level: dict[str, list[Finding]] = {"error": [], "warning": [], "notice": []}
     for f in findings:
-        level = "error" if f.severity == "error" else "warning"
-        title = _gh_escape(f"{f.code} {f.name}", prop=True)
-        lines.append(f"::{level} file={_gh_escape(f.path, True)},line={f.line},col={f.col + 1},"
-                     f"title={title}::{_gh_escape(f.message)}")
+        by_level[_level(f)].append(f)
+    hidden = sum(max(0, len(items) - ANNOTATIONS_PER_LEVEL) for items in by_level.values())
+    if hidden:
+        # The overflow note needs one of the notice slots.
+        hidden += 1 if len(by_level["notice"]) >= ANNOTATIONS_PER_LEVEL else 0
+
+    lines = []
+    for level, items in by_level.items():
+        room = ANNOTATIONS_PER_LEVEL - (1 if level == "notice" and hidden else 0)
+        for f in items[:room]:
+            title = _gh_escape(f"{f.code} {f.name}", prop=True)
+            lines.append(f"::{level} file={_gh_escape(f.path, True)},line={f.line},col={f.col + 1},"
+                         f"title={title}::{_gh_escape(f.message)}")
+    if hidden:
+        lines.append(f"::notice title=deadpan::{hidden} more finding{'s' * (hidden != 1)} not shown inline "
+                     "(GitHub caps annotations at 10 per type). The PR comment and job summary list them all.")
     return "\n".join(lines) + ("\n" if lines else "")
 
 

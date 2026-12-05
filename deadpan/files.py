@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -16,7 +17,9 @@ class GitError(RuntimeError):
 
 def _git(*args: str, cwd: Path | None = None) -> str:
     try:
-        proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=False)
+        # quotePath=false: otherwise git prints non-ASCII paths as "\303\251.py".
+        proc = subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=cwd,
+                              capture_output=True, text=True, check=False)
     except FileNotFoundError as exc:
         raise GitError("git is not installed") from exc
     if proc.returncode != 0:
@@ -32,24 +35,49 @@ def _names(output: str, root: Path) -> list[Path]:
     return [root / line for line in output.splitlines() if line.strip()]
 
 
-def staged_files(root: Path) -> list[Path]:
-    return _names(_git("diff", "--cached", "--name-only", "--diff-filter=ACMR", cwd=root), root)
-
-
-def changed_files(root: Path) -> list[Path]:
-    """Staged, unstaged and untracked files compared with HEAD."""
+def _diff_args(root: Path, mode: str, ref: str | None = None) -> list[str]:
+    """git diff arguments selecting what a scope compares."""
+    if mode == "staged":
+        return ["--cached"]
+    if mode == "since":
+        return [f"{ref}...HEAD"]
     try:
-        tracked = _git("diff", "--name-only", "--diff-filter=ACMR", "HEAD", cwd=root)
+        _git("rev-parse", "--verify", "-q", "HEAD", cwd=root)
     except GitError:
-        # No commits yet, so there's no HEAD to compare against.
-        tracked = _git("diff", "--cached", "--name-only", "--diff-filter=ACMR", cwd=root)
-    untracked = _git("ls-files", "--others", "--exclude-standard", cwd=root)
-    return sorted(set(_names(tracked, root) + _names(untracked, root)))
+        return ["--cached"]  # no commits yet, so nothing to compare the worktree with
+    return ["HEAD"]
 
 
-def files_since(root: Path, ref: str) -> list[Path]:
-    """Files changed on this branch since it forked from ref (a PR's diff)."""
-    return _names(_git("diff", "--name-only", "--diff-filter=ACMR", f"{ref}...HEAD", cwd=root), root)
+def scoped_files(root: Path, mode: str, ref: str | None = None) -> list[Path]:
+    """Files a scope covers: staged, changed (incl. untracked), or since a ref."""
+    names = _names(_git("diff", "--name-only", "--diff-filter=ACMR", *_diff_args(root, mode, ref), cwd=root), root)
+    if mode == "changed":
+        names += _names(_git("ls-files", "--others", "--exclude-standard", cwd=root), root)
+    return sorted(set(names))
+
+
+_HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
+
+
+def changed_lines(root: Path, mode: str, ref: str | None = None) -> dict[Path, set[int]]:
+    """Added or modified line numbers per file, in the new version of each file.
+
+    Files missing from the result (untracked ones) count as entirely new.
+    """
+    out = _git("diff", "-U0", "--no-color", "--no-ext-diff", "--diff-filter=ACMR",
+               *_diff_args(root, mode, ref), cwd=root)
+    lines: dict[Path, set[int]] = {}
+    current: set[int] | None = None
+    for row in out.splitlines():
+        if row.startswith("+++ "):
+            target = row[4:].rstrip("\t")  # git adds a tab after paths with spaces
+            current = None
+            if target.startswith("b/"):
+                current = lines.setdefault((root / target[2:]).resolve(), set())
+        elif current is not None and (m := _HUNK.match(row)):
+            start, count = int(m.group(1)), int(m.group(2) or 1)
+            current.update(range(start, start + count))
+    return lines
 
 
 def staged_text(root: Path, path: Path) -> str:

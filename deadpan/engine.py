@@ -15,14 +15,53 @@ class UnsafeFix(Exception):
     pass
 
 
-def check(src: SourceFile) -> list[Finding]:
+def check(src: SourceFile, region: Region | None = None) -> list[Finding]:
     findings = []
     for rule in RULES:
         for f in rule(src):
-            if src.config.wants(f.code) and not src.is_suppressed(f):
+            if src.config.wants(f.code) and not src.is_suppressed(f) and (region is None or region.covers(src, f)):
                 findings.append(f)
     findings.sort(key=lambda f: (f.line, f.col, f.code))
     return findings
+
+
+class Region:
+    """The parts of a file the user changed, as character ranges.
+
+    Ranges rather than line numbers because a fix pass deletes lines, and the
+    next pass has to know where the user's lines ended up.
+    """
+
+    def __init__(self, ranges: list[tuple[int, int]]):
+        self.ranges = ranges
+
+    @classmethod
+    def from_lines(cls, src: SourceFile, lines: set[int]) -> Region:
+        ranges: list[tuple[int, int]] = []
+        for line in sorted(n for n in lines if 0 < n <= len(src.lines)):
+            start, end = src.line_starts[line - 1], src.line_starts[line]
+            if ranges and ranges[-1][1] == start:
+                ranges[-1] = (ranges[-1][0], end)
+            else:
+                ranges.append((start, end))
+        return cls(ranges)
+
+    def covers(self, src: SourceFile, finding: Finding) -> bool:
+        offset = src.offset(finding.line, finding.col)
+        return any(start <= offset < end for start, end in self.ranges)
+
+    def shifted(self, edits: list[Edit]) -> Region:
+        def move(offset: int) -> int:
+            delta = 0
+            for e in edits:
+                if e.end <= offset:
+                    delta += len(e.text) - (e.end - e.start)
+                elif e.start < offset:
+                    return e.start + delta  # inside a deleted span: snap to where it was
+            return offset + delta
+
+        moved = [(move(s), move(e)) for s, e in self.ranges]
+        return Region([(s, e) for s, e in moved if e > s])
 
 
 def _pick(edits: list[Edit]) -> list[Edit]:
@@ -64,14 +103,15 @@ class FixResult:
     remaining: list[Finding] = field(default_factory=list)
 
 
-def fix(src: SourceFile, make_source) -> FixResult:
+def fix(src: SourceFile, make_source, region: Region | None = None) -> FixResult:
     """Apply fixable findings until nothing changes. make_source(text) builds
     a fresh SourceFile, since each pass can expose new findings (deleting one
-    comment can turn its neighbour into a lone narration comment)."""
+    comment can turn its neighbour into a lone narration comment). With a
+    region, only findings that start inside it are touched."""
     current = src
     applied: list[Finding] = []
     for _ in range(MAX_PASSES):
-        findings = check(current)
+        findings = check(current, region)
         fixable = [f for f in findings if f.fixable]
         if not fixable:
             return FixResult(current.text, applied, findings)
@@ -79,5 +119,7 @@ def fix(src: SourceFile, make_source) -> FixResult:
         new_text = _apply(current.text, edits)
         _verify(current.tree, new_text, edits, current.path)
         applied.extend(f for f in fixable if f.edit in edits)
+        if region is not None:
+            region = region.shifted(sorted(edits, key=lambda e: e.start))
         current = make_source(new_text)
-    return FixResult(current.text, applied, check(current))
+    return FixResult(current.text, applied, check(current, region))

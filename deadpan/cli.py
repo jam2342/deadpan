@@ -13,9 +13,8 @@ from pathlib import Path
 from . import __version__, report
 from .config import OPT_IN, load_config
 from .core import RULE_NAMES, RULE_SUMMARY, Finding, SourceFile, split_lines
-from .engine import UnsafeFix, check, fix
-from .files import (GitError, changed_files, files_since, repo_root, staged_files, staged_text,
-                    walk_python_files)
+from .engine import Region, UnsafeFix, check, fix
+from .files import GitError, changed_lines, repo_root, scoped_files, staged_text, walk_python_files
 from .index import ProjectIndex
 
 
@@ -35,6 +34,8 @@ def _parser() -> argparse.ArgumentParser:
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="also print a diff of the fixes, change nothing")
     mode.add_argument("--fix", action="store_true", help="apply the safe fixes in place")
+    p.add_argument("--whole-file", action="store_true",
+                   help="with a git scope, report on whole files, not just the changed lines")
     p.add_argument("--strip-main", action="store_true", default=None,
                    help="let fixes remove demo-only `if __name__ == '__main__'` blocks")
     p.add_argument("--format", choices=sorted(report.FORMATS), default="text")
@@ -102,6 +103,7 @@ def main(argv: list[str] | None = None) -> int:
 
     staged_mode = args.staged and not args.fix
     root: Path | None = None
+    line_map: dict[Path, set[int]] | None = None
     try:
         if args.paths:
             files = list(walk_python_files(args.paths, config))
@@ -112,12 +114,10 @@ def main(argv: list[str] | None = None) -> int:
             files = list(walk_python_files([config.root], config))
         else:
             root = repo_root()
-            if args.staged:
-                candidates = staged_files(root)
-            elif args.since:
-                candidates = files_since(root, args.since)
-            else:
-                candidates = changed_files(root)
+            mode = "staged" if args.staged else "since" if args.since else "changed"
+            candidates = scoped_files(root, mode, args.since)
+            if not args.whole_file:
+                line_map = changed_lines(root, mode, args.since)
             files = [p for p in candidates
                      if p.suffix in (".py", ".pyi") and not config.is_excluded(p) and (staged_mode or p.is_file())]
     except GitError as exc:
@@ -160,20 +160,24 @@ def main(argv: list[str] | None = None) -> int:
             print(f"deadpan: skipping {shown}: not valid Python ({exc})", file=err)
             continue
         checked += 1
+        # Only judge the lines this change touched. An untracked file has no
+        # diff yet, so all of it is new.
+        lines = line_map.get(path.resolve()) if line_map is not None else None
+        region = Region.from_lines(src, lines) if lines is not None else None
 
         if not (args.fix or args.dry_run):
-            findings.extend(check(src))
+            findings.extend(check(src, region))
             continue
         try:
-            outcome = fix(src, make_source)
+            outcome = fix(src, make_source, region)
         except UnsafeFix as exc:
             print(f"deadpan: not fixing {shown}: {exc}. Please report this as a bug.", file=err)
-            findings.extend(check(src))
+            findings.extend(check(src, region))
             status = 2
             continue
 
         if args.dry_run:
-            findings.extend(check(src))
+            findings.extend(check(src, region))
             if outcome.text != text:
                 diffs.append(_diff(shown, text, outcome.text))
         else:

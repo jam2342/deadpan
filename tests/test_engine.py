@@ -5,7 +5,7 @@ import pytest
 from conftest import fixed, source
 from deadpan.config import Config
 from deadpan.core import Edit, SourceFile
-from deadpan.engine import UnsafeFix, _pick, _verify, check, fix
+from deadpan.engine import Region, UnsafeFix, _pick, _verify, check, fix
 
 
 def test_fixture_matches_golden_output(fixtures):
@@ -57,3 +57,13 @@ def test_select_and_ignore():
 def test_syntax_error_is_reported_not_crashed():
     with pytest.raises(SyntaxError):
         source("def broken(:\n").tree
+
+
+def test_region_follows_deleted_lines():
+    src = source("a = 1\nb = 2\nc = 3\nd = 4\n")
+    region = Region.from_lines(src, {3, 4})  # "c = 3\nd = 4\n" -> chars 12..24
+    assert region.ranges == [(12, 24)]
+    # Deleting line 1 (6 chars) moves the region up by 6.
+    assert region.shifted([Edit(0, 6)]).ranges == [(6, 18)]
+    # An edit inside the region shrinks it.
+    assert region.shifted([Edit(12, 18)]).ranges == [(12, 18)]

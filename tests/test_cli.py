@@ -149,6 +149,21 @@ def test_github_annotations(tmp_path, capsys, monkeypatch):
     assert out.startswith("::warning file=a.py,line=1,col=1,title=DP102 narration-comment::")
 
 
+def test_github_annotations_spread_over_levels_and_report_overflow(tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fruit = "apple berry cherry date elder fig grape guava kiwi lemon lime mango olive peach pear".split()
+    body = "".join(f"# Set the {name} count\n{name}_count = 0\n" for name in fruit)  # 15 fixable
+    body += "".join(f"def f{i}():\n    processed_list = []\n    return processed_list\n" for i in range(12))
+    body += "import sys\nif 'pytest' in sys.modules:\n    pass\n"  # 1 error
+    (tmp_path / "a.py").write_text(body)
+    _, out, _ = run(capsys, "a.py", "--format", "github")
+    lines = out.splitlines()
+    assert sum(l.startswith("::error") for l in lines) == 1
+    assert sum(l.startswith("::warning") for l in lines) == 10
+    assert sum(l.startswith("::notice file=") for l in lines) == 9
+    assert lines[-1].startswith("::notice title=deadpan::8 more findings")
+
+
 def test_json_report(tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "a.py").write_text(SLOPPY)
@@ -168,3 +183,49 @@ def test_module_entry_point():
     proc = subprocess.run([sys.executable, "-m", "deadpan", "--list-rules"], capture_output=True, text=True,
                           cwd=Path(__file__).parent.parent)
     assert proc.returncode == 0 and "DP101" in proc.stdout
+
+
+OLD = "# Initialize the total\ntotal = 0\n\n\ndef load():\n    pass\n"
+
+
+def test_only_changed_lines_are_reported(repo, capsys):
+    (repo.path / "m.py").write_text(OLD)
+    repo.git("add", ".")
+    repo.git("commit", "-q", "-m", "old slop")
+    (repo.path / "m.py").write_text(OLD + "\n\n# Initialize the counter\ncounter = 0\n")
+    code, out, _ = run(capsys)
+    assert "m.py:9:1" in out and "m.py:1:1" not in out
+    _, whole, _ = run(capsys, "--whole-file")
+    assert "m.py:1:1" in whole and "m.py:9:1" in whole
+
+
+def test_fix_only_touches_changed_lines_across_passes(repo, capsys):
+    (repo.path / "m.py").write_text(OLD)
+    repo.git("add", ".")
+    repo.git("commit", "-q", "-m", "old slop")
+    # Two passes: the Step line goes first, which exposes the narration under it.
+    new = OLD + "\n\n# Step 1: Load the config.\n# Load the config\nconfig = load_config()\n"
+    (repo.path / "m.py").write_text(new)
+    run(capsys, "--fix")
+    assert (repo.path / "m.py").read_text() == OLD + "\n\nconfig = load_config()\n"
+
+
+def test_since_reports_only_the_branch_lines(repo, capsys):
+    (repo.path / "m.py").write_text(OLD)
+    repo.git("add", ".")
+    repo.git("commit", "-q", "-m", "old slop")
+    repo.git("checkout", "-q", "-b", "feature")
+    (repo.path / "m.py").write_text(OLD.replace("    pass\n", "    # Return the data\n    return data\n"))
+    repo.git("commit", "-qam", "feat")
+    code, out, _ = run(capsys, "--since", "main")
+    assert "m.py:6:5" in out and "m.py:1:1" not in out
+
+
+def test_staged_hunks_come_from_the_index(repo, capsys):
+    (repo.path / "m.py").write_text(OLD)
+    repo.git("add", ".")
+    repo.git("commit", "-q", "-m", "old")
+    (repo.path / "m.py").write_text("# Set the flag\nflag = True\n" + OLD)
+    repo.git("add", "m.py")
+    code, out, _ = run(capsys, "--staged")
+    assert "m.py:1:1" in out and "m.py:3:1" not in out
