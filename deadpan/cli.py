@@ -1,0 +1,205 @@
+"""deadpan: find and remove AI-generated artifacts from Python code."""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import io
+import subprocess
+import sys
+import tokenize
+from pathlib import Path
+
+from . import __version__, report
+from .config import OPT_IN, load_config
+from .core import RULE_NAMES, RULE_SUMMARY, Finding, SourceFile, split_lines
+from .engine import UnsafeFix, check, fix
+from .files import (GitError, changed_files, files_since, repo_root, staged_files, staged_text,
+                    walk_python_files)
+from .index import ProjectIndex
+
+
+def _parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="deadpan",
+        description="Find and remove AI-generated artifacts in Python code: narrating comments, "
+                    "chat residue, hedging error handling, generic names, demo blocks.",
+    )
+    p.add_argument("paths", nargs="*", type=Path, help="files or directories (default: files changed in git)")
+    scope = p.add_mutually_exclusive_group()
+    scope.add_argument("--staged", action="store_true", help="files staged for commit, as staged")
+    scope.add_argument("--changed", action="store_true",
+                       help="staged, modified and untracked files (the default when no paths are given)")
+    scope.add_argument("--since", metavar="REF", help="files changed on this branch since REF, e.g. origin/main")
+    scope.add_argument("--all", action="store_true", help="every Python file in the project")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="also print a diff of the fixes, change nothing")
+    mode.add_argument("--fix", action="store_true", help="apply the safe fixes in place")
+    p.add_argument("--strip-main", action="store_true", default=None,
+                   help="let fixes remove demo-only `if __name__ == '__main__'` blocks")
+    p.add_argument("--format", choices=sorted(report.FORMATS), default="text")
+    p.add_argument("--select", metavar="CODES", help="only these rules, e.g. DP1,DP301")
+    p.add_argument("--extend-select", metavar="CODES", help="add rules to the default set, e.g. DP305,DP502")
+    p.add_argument("--ignore", metavar="CODES", help="skip these rules, e.g. DP401")
+    p.add_argument("--strict", action="store_true", help="exit 1 on warnings too, not only fixable issues")
+    p.add_argument("--exit-zero", action="store_true", help="always exit 0 unless deadpan itself fails")
+    p.add_argument("--config", type=Path, help="config file (default: nearest .deadpan.toml or pyproject.toml)")
+    p.add_argument("--list-rules", action="store_true", help="show every rule and exit")
+    p.add_argument("--version", action="version", version=f"deadpan {__version__}")
+    return p
+
+
+def _codes(value: str | None) -> set[str]:
+    return {c.strip().upper() for c in (value or "").split(",") if c.strip()}
+
+
+def _decode(data: bytes) -> tuple[str, str]:
+    encoding, _ = tokenize.detect_encoding(io.BytesIO(data).readline)
+    return data.decode(encoding), encoding
+
+
+def _display(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def _unstaged_changes(root: Path, path: Path) -> bool:
+    proc = subprocess.run(["git", "diff", "--quiet", "--", str(path)], cwd=root, check=False)
+    return proc.returncode != 0
+
+
+def _diff(path: str, old: str, new: str) -> str:
+    return "".join(difflib.unified_diff(split_lines(old), split_lines(new), f"a/{path}", f"b/{path}"))
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    err = sys.stderr
+
+    if args.list_rules:
+        for code, name in RULE_NAMES.items():
+            extra = "  (opt-in)" if code in OPT_IN else ""
+            print(f"{code}  {name:<24} {RULE_SUMMARY[code]}{extra}")
+        return 0
+
+    try:
+        config = load_config(args.config)
+    except (OSError, ValueError) as exc:
+        print(f"deadpan: {exc}", file=err)
+        return 2
+    config.select |= _codes(args.select)
+    config.extend_select |= _codes(args.extend_select)
+    config.ignore |= _codes(args.ignore)
+    if args.strip_main is not None:
+        config.strip_main = args.strip_main
+
+    scoped = args.staged or args.changed or args.since or args.all
+    if args.paths and scoped:
+        print("deadpan: give paths or a git scope (--staged/--changed/--since/--all), not both", file=err)
+        return 2
+
+    staged_mode = args.staged and not args.fix
+    root: Path | None = None
+    try:
+        if args.paths:
+            files = list(walk_python_files(args.paths, config))
+            for p in args.paths:
+                if p.is_file() and config.is_excluded(p):
+                    print(f"deadpan: skipping {_display(p)}: excluded by config", file=err)
+        elif args.all:
+            files = list(walk_python_files([config.root], config))
+        else:
+            root = repo_root()
+            if args.staged:
+                candidates = staged_files(root)
+            elif args.since:
+                candidates = files_since(root, args.since)
+            else:
+                candidates = changed_files(root)
+            files = [p for p in candidates
+                     if p.suffix in (".py", ".pyi") and not config.is_excluded(p) and (staged_mode or p.is_file())]
+    except GitError as exc:
+        print(f"deadpan: {exc}. Pass file paths or run inside a git repository.", file=err)
+        return 2
+
+    texts: dict[Path, tuple[str, str]] = {}
+    status = 0
+    for path in files:
+        try:
+            if staged_mode:
+                texts[path] = (staged_text(root, path), "utf-8")
+            else:
+                if args.fix and args.staged and _unstaged_changes(root, path):
+                    print(f"deadpan: skipping {_display(path)}: it has unstaged changes; stage or stash them first",
+                          file=err)
+                    status = 2
+                    continue
+                texts[path] = _decode(path.read_bytes())
+        except (OSError, SyntaxError, UnicodeDecodeError, GitError) as exc:
+            print(f"deadpan: can't read {_display(path)}: {exc}", file=err)
+            status = 2
+
+    index = ProjectIndex(config, extra={str(p.resolve()): t for p, (t, _) in texts.items()} if staged_mode else None)
+    findings: list[Finding] = []
+    diffs: list[str] = []
+    fixed = 0
+    checked = 0
+
+    for path, (text, encoding) in texts.items():
+        shown = _display(path)
+
+        def make_source(t: str, shown: str = shown) -> SourceFile:
+            return SourceFile(shown, t, config, index)
+
+        src = make_source(text)
+        try:
+            src.tree  # noqa: B018 - parse now so a syntax error is reported once, here
+        except (SyntaxError, ValueError) as exc:
+            print(f"deadpan: skipping {shown}: not valid Python ({exc})", file=err)
+            continue
+        checked += 1
+
+        if not (args.fix or args.dry_run):
+            findings.extend(check(src))
+            continue
+        try:
+            outcome = fix(src, make_source)
+        except UnsafeFix as exc:
+            print(f"deadpan: not fixing {shown}: {exc}. Please report this as a bug.", file=err)
+            findings.extend(check(src))
+            status = 2
+            continue
+
+        if args.dry_run:
+            findings.extend(check(src))
+            if outcome.text != text:
+                diffs.append(_diff(shown, text, outcome.text))
+        else:
+            if outcome.text != text:
+                path.write_bytes(outcome.text.encode(encoding))
+                fixed += len(outcome.applied)
+            findings.extend(outcome.remaining)
+
+    findings.sort(key=lambda f: (f.path, f.line, f.col))
+    out = report.FORMATS[args.format](findings, checked, "".join(diffs), fixed)
+    sys.stdout.write(out)
+    if args.fix and fixed and args.staged:
+        print("deadpan: fixed files are not re-staged; review and `git add` them", file=err)
+
+    if status:
+        return status
+    if args.exit_zero:
+        return 0
+    if args.strict and findings:
+        return 1
+    if any(f.severity == "error" for f in findings):
+        return 1
+    if not args.fix and any(f.fixable for f in findings):
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

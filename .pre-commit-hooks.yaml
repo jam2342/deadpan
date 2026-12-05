@@ -1,0 +1,13 @@
+- id: deadpan
+  name: deadpan
+  description: Flag AI-generated artifacts in Python code (fails on fixable issues).
+  entry: deadpan
+  language: python
+  types_or: [python, pyi]
+
+- id: deadpan-fix
+  name: deadpan (fix)
+  description: Remove AI-generated comment noise and example blocks in place.
+  entry: deadpan --fix
+  language: python
+  types_or: [python, pyi]

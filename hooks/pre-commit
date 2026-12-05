@@ -1,0 +1,14 @@
+#!/bin/sh
+# Plain git hook, for repos that don't use the pre-commit framework.
+# Install:  cp hooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+#
+# Checks the staged version of each Python file. Blocks the commit when there
+# are fixable issues; run `deadpan --staged --fix`, re-stage, and commit again.
+# Skip once with `git commit --no-verify`.
+
+if ! command -v deadpan >/dev/null 2>&1; then
+    echo "deadpan isn't installed; skipping the AI-artifact check (see the deadpan README to install it)" >&2
+    exit 0
+fi
+
+exec deadpan --staged
