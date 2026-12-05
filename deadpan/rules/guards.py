@@ -32,6 +32,7 @@ _BUILTIN_TYPES = {"str", "int", "bool", "bytes", "bytearray", "list", "dict", "s
 _OPEN_TYPES = {"Any", "object", "Optional", "Union", "float", "complex", "None", "Self", "TypeVar", "Annotated", "Literal"}
 
 FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
+_TYPE_ALIAS = getattr(ast, "TypeAlias", ())  # `type X = ...` is 3.12+
 
 
 def check(src: SourceFile) -> Iterator[Finding]:
@@ -159,7 +160,7 @@ def _module_type_vars(tree: ast.Module) -> set[str]:
             name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
             if name in ("TypeVar", "ParamSpec", "TypeVarTuple", "NewType"):
                 out.update(t.id for t in stmt.targets if isinstance(t, ast.Name))
-        elif isinstance(stmt, ast.TypeAlias):
+        elif isinstance(stmt, _TYPE_ALIAS):
             out.add(stmt.name.id)
     return out
 
