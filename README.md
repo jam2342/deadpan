@@ -180,3 +180,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 .venv/bin/deadpan deadpan/   # it should pass on its own code
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
