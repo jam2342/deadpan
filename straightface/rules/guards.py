@@ -1,9 +1,9 @@
 """Guards against things that can't happen.
 
-DP306 import-fallback: try/except ImportError around a package the project
+SF306 import-fallback: try/except ImportError around a package the project
     requires. The installer already guarantees it's there; the fallback branch
     is dead code that nobody tests.
-DP307 impossible-guard: a check the code's own declarations already answer.
+SF307 impossible-guard: a check the code's own declarations already answer.
     isinstance(p, T) when p is annotated T, `p is None` when p's annotation
     can't be None, hasattr(self, "x") when __init__ always sets self.x.
 
@@ -19,7 +19,7 @@ from collections.abc import Iterator
 from ..core import Finding, SourceFile
 from ..deps import required_imports
 
-CODES = ("DP306", "DP307")
+CODES = ("SF306", "SF307")
 
 _IMPORT_ERRORS = {"ImportError", "ModuleNotFoundError"}
 # Annotations that admit more than one runtime type, so a check isn't settled
@@ -36,13 +36,13 @@ _TYPE_ALIAS = getattr(ast, "TypeAlias", ())  # `type X = ...` is 3.12+
 
 
 def check(src: SourceFile) -> Iterator[Finding]:
-    if src.config.wants("DP306"):
+    if src.config.wants("SF306"):
         yield from _import_fallbacks(src)
-    if src.config.wants("DP307"):
+    if src.config.wants("SF307"):
         yield from _impossible_guards(src)
 
 
-# DP306
+# SF306
 
 def _catches_import_error(handler: ast.ExceptHandler) -> bool:
     kinds = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
@@ -67,13 +67,13 @@ def _import_fallbacks(src: SourceFile) -> Iterator[Finding]:
             for alias in stmt.names:
                 where = required.get(alias.name)
                 if where:
-                    yield src.finding(stmt.lineno, stmt.col_offset, "DP306",
+                    yield src.finding(stmt.lineno, stmt.col_offset, "SF306",
                                       f"`{alias.name}` is a required dependency ({where}), so it can't be "
                                       "missing; import it directly and drop the ImportError fallback")
                     break
 
 
-# DP307
+# SF307
 
 def _type_names(annotation: ast.expr) -> set[str]:
     names = set()
@@ -241,7 +241,7 @@ def _param_guards(src: SourceFile, fn: FunctionNode, type_vars: set[str], known:
                 and len(n.args) == 2 and isinstance(n.args[0], ast.Name) and n.args[0].id in closed:
             param = n.args[0].id
             if _same_type(closed[param], n.args[1]):
-                yield src.finding(n.lineno, n.col_offset, "DP307",
+                yield src.finding(n.lineno, n.col_offset, "SF307",
                                   f"`{param}` is annotated `{ast.unparse(closed[param])}`, so this isinstance "
                                   "check always passes; trust the annotation or widen it")
         elif isinstance(n, ast.Compare) and len(n.ops) == 1 and isinstance(n.ops[0], (ast.Is, ast.IsNot)) \
@@ -249,7 +249,7 @@ def _param_guards(src: SourceFile, fn: FunctionNode, type_vars: set[str], known:
                 and isinstance(n.comparators[0], ast.Constant) and n.comparators[0].value is None \
                 and _type_names(_outer(closed[n.left.id])) <= known:
             param = n.left.id
-            yield src.finding(n.lineno, n.col_offset, "DP307",
+            yield src.finding(n.lineno, n.col_offset, "SF307",
                               f"`{param}` is annotated `{ast.unparse(closed[param])}`, which can't be None; "
                               "drop the check or make the annotation Optional")
 
@@ -273,6 +273,6 @@ def _self_guards(src: SourceFile, cls: ast.ClassDef) -> Iterator[Finding]:
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "hasattr" \
                     and len(n.args) == 2 and isinstance(n.args[0], ast.Name) and n.args[0].id == "self" \
                     and isinstance(n.args[1], ast.Constant) and n.args[1].value in always:
-                yield src.finding(n.lineno, n.col_offset, "DP307",
+                yield src.finding(n.lineno, n.col_offset, "SF307",
                                   f"`__init__` always sets `self.{n.args[1].value}`, so this hasattr check "
                                   "always passes")

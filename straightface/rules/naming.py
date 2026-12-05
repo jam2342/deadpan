@@ -1,4 +1,4 @@
-"""DP401 generic-name: variables called data, result, temp, processed_list...
+"""SF401 generic-name: variables called data, result, temp, processed_list...
 
 Warn only. Renaming safely needs scope analysis, and picking a better name
 needs to know what the value means, which is the human's job.
@@ -12,7 +12,7 @@ from collections.abc import Iterator
 
 from ..core import Finding, SourceFile
 
-CODES = ("DP401",)
+CODES = ("SF401",)
 
 # Fine in a five-line function, meaningless in a fifty-line one.
 GENERIC_NAMES = frozenset("""
@@ -57,7 +57,7 @@ class _Scope(ast.NodeVisitor):
                 if _is_generic(name, self.sizes[-1], self.extra, self.allowed) and name not in self.reported[-1]:
                     self.reported[-1].add(name)
                     self.findings.append(self.src.finding(
-                        node.lineno, node.col_offset, "DP401",
+                        node.lineno, node.col_offset, "SF401",
                         f"`{name}` says nothing about what it holds; name it after its meaning"))
 
     def _scoped(self, node: ast.AST) -> None:

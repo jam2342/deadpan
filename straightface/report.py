@@ -8,7 +8,7 @@ from collections import Counter, defaultdict
 
 from .core import Finding
 
-MARKER = "<!-- deadpan-report -->"
+MARKER = "<!-- straightface-report -->"
 COMMENT_LIMIT = 60_000  # GitHub rejects comment bodies over 65,536 characters
 
 
@@ -59,7 +59,7 @@ def _gh_escape(value: str, prop: bool = False) -> str:
 
 # GitHub shows at most 10 annotations of each level per step and silently
 # drops the rest. Spreading findings over three levels triples what's visible,
-# and the levels carry meaning: error = must fix, warning = deadpan can fix it,
+# and the levels carry meaning: error = must fix, warning = straightface can fix it,
 # notice = a judgement call.
 ANNOTATIONS_PER_LEVEL = 10
 
@@ -87,7 +87,7 @@ def github(findings: list[Finding], files: int, diff: str = "", fixed: int = 0) 
             lines.append(f"::{level} file={_gh_escape(f.path, True)},line={f.line},col={f.col + 1},"
                          f"title={title}::{_gh_escape(f.message)}")
     if hidden:
-        lines.append(f"::notice title=deadpan::{hidden} more finding{'s' * (hidden != 1)} not shown inline "
+        lines.append(f"::notice title=straightface::{hidden} more finding{'s' * (hidden != 1)} not shown inline "
                      "(GitHub caps annotations at 10 per type). The PR comment and job summary list them all.")
     return "\n".join(lines) + ("\n" if lines else "")
 
@@ -97,7 +97,7 @@ def _cell(value: str) -> str:
 
 
 def markdown(findings: list[Finding], files: int, diff: str = "", fixed: int = 0) -> str:
-    out = [MARKER, "### deadpan", ""]
+    out = [MARKER, "### straightface", ""]
     if not findings:
         out.append(f"No AI-style artifacts in the {files} changed Python file{'s' * (files != 1)}.")
         return "\n".join(out) + "\n"
@@ -105,7 +105,7 @@ def markdown(findings: list[Finding], files: int, diff: str = "", fixed: int = 0
     fixable = sum(f.fixable for f in findings)
     touched = len({f.path for f in findings})
     out.append(f"{len(findings)} AI-style artifact{'s' * (len(findings) != 1)} in {touched} of {files} "
-               f"changed file{'s' * (files != 1)}. {fixable} can be fixed with `deadpan --fix`; "
+               f"changed file{'s' * (files != 1)}. {fixable} can be fixed with `straightface --fix`; "
                "the rest need a human.")
     out.append("")
     out.append("| Rule | Count | Fixable |")
@@ -150,7 +150,7 @@ def markdown(findings: list[Finding], files: int, diff: str = "", fixed: int = 0
         out.append("</details>")
         out.append("")
 
-    out.append("<sub>Warnings are judgement calls; silence one with `# deadpan: ignore[CODE]` on that line.</sub>")
+    out.append("<sub>Warnings are judgement calls; silence one with `# straightface: ignore[CODE]` on that line.</sub>")
     return "\n".join(out) + "\n"
 
 

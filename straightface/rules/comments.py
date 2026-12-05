@@ -1,13 +1,13 @@
 """Comment rules.
 
-DP101  conversational-comment  talks to the chat, not the next maintainer
-DP102  narration-comment       restates the line of code it sits on
-DP103  emoji-in-comment
-DP104  emoji-in-string
-DP105  placeholder-comment     "TODO: implement", "in a real app you'd..."
-DP304  test-special-case       comment half; the code half lives in hedging.py
+SF101  conversational-comment  talks to the chat, not the next maintainer
+SF102  narration-comment       restates the line of code it sits on
+SF103  emoji-in-comment
+SF104  emoji-in-string
+SF105  placeholder-comment     "TODO: implement", "in a real app you'd..."
+SF304  test-special-case       comment half; the code half lives in hedging.py
 
-Deleting a comment can never change what the program does, so DP101-DP103
+Deleting a comment can never change what the program does, so SF101-SF103
 are fixable. Anything that might carry intent (rationale words, directives,
 licenses, TODOs with real content) is left alone.
 """
@@ -22,7 +22,7 @@ from collections.abc import Iterator
 from ..core import Comment, Edit, Finding, SourceFile
 from ..words import EMOJI_RE, content_words, identifier_words, stem, strip_emoji
 
-CODES = ("DP101", "DP102", "DP103", "DP104", "DP105", "DP304")
+CODES = ("SF101", "SF102", "SF103", "SF104", "SF105", "SF304")
 
 
 def _any(*patterns: str) -> re.Pattern[str]:
@@ -32,7 +32,7 @@ def _any(*patterns: str) -> re.Pattern[str]:
 DIRECTIVE = _any(
     r"^!", r"-\*-", r"^\s*(?:vim?|ex):", r"coding[:=]", r"\bnoqa\b", r"type:\s*ignore", r"\bpyright:",
     r"\bmypy:", r"\bpylint:", r"\bpragma\b", r"\bfmt:\s*(?:on|off|skip)", r"\bisort:", r"\bruff:",
-    r"\bnosec\b", r"\bpyre-", r"\bdeadpan:", r"\bflake8\b", r"^(?:end)?region\b", r"\bnoinspection\b",
+    r"\bnosec\b", r"\bpyre-", r"\bstraightface:", r"\bflake8\b", r"^(?:end)?region\b", r"\bnoinspection\b",
     r"\bcodespell:", r"\bspell-?checker:",
 )
 LICENSE = _any(r"copyright", r"licen[sc]e", r"spdx", r"©", r"\(c\)\s*\d", r"all rights reserved")
@@ -309,13 +309,13 @@ def check(src: SourceFile) -> Iterator[Finding]:
             continue
         if TEST_SPECIAL_CASE.search(text):
             claimed.add(c.line)
-            yield src.finding(c.line, c.col, "DP304",
+            yield src.finding(c.line, c.col, "SF304",
                               "comment says this code special-cases a test; fix the real logic instead",
                               severity="error")
             continue
         if PLACEHOLDER.search(text):
             claimed.add(c.line)
-            yield src.finding(c.line, c.col, "DP105",
+            yield src.finding(c.line, c.col, "SF105",
                               f"placeholder comment ({text[:40]!r}); finish the code or say what's actually missing")
             continue
         if TASK.match(text):
@@ -326,17 +326,17 @@ def check(src: SourceFile) -> Iterator[Finding]:
             claimed.add(c.line)
             block = next((b for b in _blocks(src.comments) if c in b), [c])
             if RATIONALE.search(text) or not _complete_thought(block, c):
-                yield src.finding(c.line, c.col, "DP101",
+                yield src.finding(c.line, c.col, "SF101",
                                   "comment talks about the change or the chat, not the code; rewrite it as a 'why'")
             else:
-                yield src.finding(c.line, c.col, "DP101",
+                yield src.finding(c.line, c.col, "SF101",
                                   "comment talks about the change or the chat, not the code",
                                   edit=_delete_comment(src, c))
             continue
 
         if TUTORIAL.search(text):
             claimed.add(c.line)
-            yield src.finding(c.line, c.col, "DP101",
+            yield src.finding(c.line, c.col, "SF101",
                               "tutorial voice (\"now we\", \"let's\"); say why, or let the code speak")
             continue
 
@@ -348,7 +348,7 @@ def check(src: SourceFile) -> Iterator[Finding]:
                 edit = Edit(start, start + len(c.raw), "# " + cleaned)
             else:
                 edit = _delete_comment(src, c)
-            yield src.finding(c.line, c.col, "DP103", "emoji in comment", edit=edit)
+            yield src.finding(c.line, c.col, "SF103", "emoji in comment", edit=edit)
             continue
 
         if RATIONALE.search(text):
@@ -362,7 +362,7 @@ def check(src: SourceFile) -> Iterator[Finding]:
         if c.inline and c.line not in off_limits and c.line not in documented:
             code = src.line_text(c.line)[: c.col]
             if _is_narration(c.text, code, threshold):
-                yield src.finding(c.line, c.col, "DP102", "comment repeats the code next to it",
+                yield src.finding(c.line, c.col, "SF102", "comment repeats the code next to it",
                                   edit=_delete_comment(src, c))
 
     for block in _blocks(src.comments):
@@ -374,7 +374,7 @@ def check(src: SourceFile) -> Iterator[Finding]:
             continue
         if _is_narration(" ".join(c.text for c in block), src.line_text(target), threshold):
             start, end = src.line_span(block[0].line, block[-1].line)
-            yield src.finding(block[0].line, block[0].col, "DP102", "comment repeats the line below it",
+            yield src.finding(block[0].line, block[0].col, "SF102", "comment repeats the line below it",
                               edit=Edit(start, end))
 
     yield from _emoji_in_strings(src)
@@ -390,5 +390,5 @@ def _emoji_in_strings(src: SourceFile) -> Iterator[Finding]:
     for tok in src.tokens:
         if tok.type in _STRING_TYPES and tok.start[0] not in seen and EMOJI_RE.search(tok.string):
             seen.add(tok.start[0])
-            yield src.finding(tok.start[0], tok.start[1], "DP104",
+            yield src.finding(tok.start[0], tok.start[1], "SF104",
                               "emoji in a string; fine for UI copy, noise in logs and CLI output")

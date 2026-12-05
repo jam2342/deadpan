@@ -101,14 +101,14 @@ def _fingerprint_text(text: str, key: str) -> list[Fingerprint]:
 class _FingerprintCache:
     """Fingerprints per file, reused while the file's mtime and size are unchanged.
 
-    Lives in <root>/.deadpan_cache/, which ignores itself in git the way
+    Lives in <root>/.straightface_cache/, which ignores itself in git the way
     .pytest_cache does. Any problem reading or writing it just means a slower run.
     """
 
     FORMAT = f"{__version__}/{MIN_STATEMENTS}/{MIN_LINES}/1"
 
     def __init__(self, root: Path):
-        self.dir = root / ".deadpan_cache"
+        self.dir = root / ".straightface_cache"
         self.file = self.dir / "fingerprints.json"
         self.entries: dict[str, list] = {}
         self.dirty = False

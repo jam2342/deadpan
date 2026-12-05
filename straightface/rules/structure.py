@@ -1,4 +1,4 @@
-"""DP501 thin-wrapper, DP502 single-use-constant (opt-in).
+"""SF501 thin-wrapper, SF502 single-use-constant (opt-in).
 
 Both need to know how often a name is used across the repo. The project
 index gives a word count that errs high, so we only flag a name that appears
@@ -14,7 +14,7 @@ from ..clones import body_without_docstring
 from ..core import Finding, SourceFile
 from ..index import file_occurrences
 
-CODES = ("DP501", "DP502", "DP503")
+CODES = ("SF501", "SF502", "SF503")
 
 
 def _uses(src: SourceFile, name: str) -> int:
@@ -74,7 +74,7 @@ def check(src: SourceFile) -> Iterator[Finding]:
         # A one-line helper that transforms its input can still earn its name.
         # One that hands its arguments straight to another function can't.
         if isinstance(value, ast.Call) and _forwards_args(node, value):
-            yield src.finding(node.lineno, node.col_offset, "DP501",
+            yield src.finding(node.lineno, node.col_offset, "SF501",
                               f"`{node.name}` only forwards its arguments to `{ast.unparse(value.func)}` "
                               "and is used once; call that directly")
 
@@ -92,12 +92,12 @@ def check(src: SourceFile) -> Iterator[Finding]:
         if isinstance(value.value, str) and len(value.value) > 24:
             continue  # a long string earns its name just by being long
         if _uses(src, name) == 1:
-            yield src.finding(stmt.lineno, stmt.col_offset, "DP502",
+            yield src.finding(stmt.lineno, stmt.col_offset, "SF502",
                               f"constant `{name}` is used once; inline it unless the name explains the value")
 
 
 def _long_file(src: SourceFile) -> Iterator[Finding]:
-    """DP503: the file is already past the limit and this change adds to it.
+    """SF503: the file is already past the limit and this change adds to it.
 
     Agents append: a new function goes at the bottom of whatever file is open,
     so the biggest file keeps growing. A file that's merely long isn't news,
@@ -107,6 +107,6 @@ def _long_file(src: SourceFile) -> Iterator[Finding]:
     if not src.growth or src.growth <= 0 or size <= src.config.max_file_lines:
         return
     line = next((n for n in range(1, size + 1) if src.in_region(n)), 1)
-    yield src.finding(line, 0, "DP503",
+    yield src.finding(line, 0, "SF503",
                       f"this file is {size} lines (limit {src.config.max_file_lines}) and the change adds "
                       f"{src.growth} more; put new code in a new module instead")

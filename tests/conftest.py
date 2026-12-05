@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from deadpan.config import Config
-from deadpan.core import SourceFile
-from deadpan.engine import check, fix
+from straightface.config import Config
+from straightface.core import SourceFile
+from straightface.engine import check, fix
 
 FIXTURES = Path(__file__).parent / "fixtures"
 

@@ -14,7 +14,7 @@ from importlib import metadata
 from pathlib import Path
 
 # Distributions whose import name isn't their own name, normalized. Used when
-# the package isn't installed where deadpan runs (CI usually doesn't install
+# the package isn't installed where straightface runs (CI usually doesn't install
 # the project).
 KNOWN_IMPORTS = {
     "pyyaml": {"yaml"},
@@ -86,7 +86,7 @@ def _installed() -> dict[str, set[str]]:
         for top, dists in metadata.packages_distributions().items():
             for dist in dists:
                 out.setdefault(normalize(dist), set()).add(top)
-    except Exception:  # deadpan: ignore[DP301] broken metadata just means no extra names
+    except Exception:  # straightface: ignore[SF301] broken metadata just means no extra names
         pass
     return out
 

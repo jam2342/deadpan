@@ -1,4 +1,4 @@
-"""DP601 example-usage-block, DP602 demo-main-block.
+"""SF601 example-usage-block, SF602 demo-main-block.
 
 "# Example usage:" followed by a few calls at the bottom of a module is chat
 residue: it shows the person asking how to call the code. It's safe to drop
@@ -18,7 +18,7 @@ from collections.abc import Iterator
 
 from ..core import Edit, Finding, SourceFile
 
-CODES = ("DP601", "DP602")
+CODES = ("SF601", "SF602")
 
 MARKER = re.compile(
     r"^(?:(?:simple |basic |sample |quick )?(?:example|usage|demo)(?: usage| of usage| code)?s?"
@@ -42,8 +42,9 @@ def _is_main_guard(stmt: ast.stmt) -> bool:
 def _is_entry_point(stmt: ast.If) -> bool:
     """A main block that hands off to a function or reads the command line.
     Demos print things and build literal sample data instead."""
-    if len(stmt.body) == 1 and isinstance(stmt.body[0], ast.Expr) and isinstance(stmt.body[0].value, ast.Call):
-        return True
+    if len(stmt.body) == 1 and isinstance(stmt.body[0], ast.Expr) and isinstance(stmt.body[0].value, ast.Call) \
+            and getattr(stmt.body[0].value.func, "id", None) not in ("print", "pprint", "pp"):
+        return True  # main(), unittest.main(), sys.exit(cli()); print(f(...)) is a demo
     for node in ast.walk(stmt):
         if isinstance(node, ast.Call):
             f = node.func
@@ -146,7 +147,7 @@ def check(src: SourceFile) -> Iterator[Finding]:
         why = "" if edit else " (has a __main__ guard; run with --strip-main to remove)"
         if clash:
             why = f" (not removed: code above uses {', '.join(sorted(clash))} from it)"
-        yield src.finding(c.line, c.col, "DP601", f"example-usage block at the end of the module{why}", edit=edit)
+        yield src.finding(c.line, c.col, "SF601", f"example-usage block at the end of the module{why}", edit=edit)
         break
 
     if handled_main:
@@ -163,6 +164,6 @@ def check(src: SourceFile) -> Iterator[Finding]:
                 first -= 1
             edit = _removal(src, first, len(body) - 1)
         hint = "" if edit else " (run with --strip-main to remove)"
-        yield src.finding(last.lineno, last.col_offset, "DP602",
+        yield src.finding(last.lineno, last.col_offset, "SF602",
                           f"__main__ block only demos the module; move it to a test or an example{hint}",
                           edit=edit)

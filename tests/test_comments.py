@@ -47,7 +47,7 @@ def test_license_and_header_survive():
 
 def test_conversational_comment_removed():
     code = "# Updated to use a set as requested\nseen = set()\n"
-    assert codes(code) == ["DP101"]
+    assert codes(code) == ["SF101"]
     assert fixed(code) == "seen = set()\n"
 
 
@@ -57,7 +57,7 @@ def test_step_comment_removed():
 
 def test_conversational_with_rationale_is_only_flagged():
     code = "# Updated to use a set because lists were O(n) here\nseen = set()\n"
-    assert codes(code) == ["DP101"]
+    assert codes(code) == ["SF101"]
     assert fixed(code) == code
 
 
@@ -68,7 +68,7 @@ def test_half_sentence_is_not_orphaned():
 
 def test_tutorial_voice_is_flagged_not_removed():
     code = "# Now we check if the user exists\nif user:\n    pass\n"
-    assert "DP101" in codes(code)
+    assert "SF101" in codes(code)
     assert fixed(code) == code
 
 
@@ -79,7 +79,7 @@ def test_emoji_stripped_from_comment():
 
 def test_emoji_in_string_only_warns():
     code = 'print("\U0001F389 Done!")\n'
-    assert codes(code) == ["DP104"]
+    assert codes(code) == ["SF104"]
     assert fixed(code) == code
 
 
@@ -92,7 +92,7 @@ def test_emoji_in_string_only_warns():
 ])
 def test_placeholders(comment):
     code = f"{comment}\nx = 1\n"
-    assert codes(code) == ["DP105"]
+    assert codes(code) == ["SF105"]
     assert fixed(code) == code
 
 
@@ -102,12 +102,12 @@ def test_specific_todo_is_left_alone():
 
 def test_test_special_case_comment_is_an_error():
     code = "def f():\n    return 42  # hardcoded so the test passes\n"
-    assert codes(code) == ["DP304"]
+    assert codes(code) == ["SF304"]
 
 
 def test_suppression_comment():
-    assert codes("x = 1  # Set x to one  # deadpan: ignore\n") == []
-    assert codes("# Initialize the counter\ncounter = 0  # deadpan: ignore[DP102]\n") == ["DP102"]
+    assert codes("x = 1  # Set x to one  # straightface: ignore\n") == []
+    assert codes("# Initialize the counter\ncounter = 0  # straightface: ignore[SF102]\n") == ["SF102"]
 
 
 def test_crlf_line_endings_survive():

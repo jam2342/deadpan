@@ -1,10 +1,10 @@
 """Code that hedges instead of deciding.
 
-DP301  swallowed-exception  broad except that logs/returns None and moves on
-DP302  try-cannot-raise     try around statements that can't fail
-DP303  guessing-fallback    d.get("a") or d.get("A") or d.get("alpha")
-DP304  test-special-case    branching on whether a test runner is active
-DP305  redundant-alias      get_user = fetch_user, a second name for the same thing
+SF301  swallowed-exception  broad except that logs/returns None and moves on
+SF302  try-cannot-raise     try around statements that can't fail
+SF303  guessing-fallback    d.get("a") or d.get("A") or d.get("alpha")
+SF304  test-special-case    branching on whether a test runner is active
+SF305  redundant-alias      get_user = fetch_user, a second name for the same thing
 
 These are warnings only: rewriting error handling changes behaviour.
 """
@@ -17,7 +17,7 @@ from collections.abc import Iterator
 from ..clones import is_test_file
 from ..core import Finding, SourceFile
 
-CODES = ("DP301", "DP302", "DP303", "DP304", "DP305")
+CODES = ("SF301", "SF302", "SF303", "SF304", "SF305")
 
 _BROAD = {"Exception", "BaseException"}
 _LOG_CALLS = {"print", "debug", "info", "warning", "warn", "error", "exception", "critical", "log"}
@@ -128,12 +128,12 @@ def check(src: SourceFile) -> Iterator[Finding]:
     for node in ast.walk(src.tree):
         if isinstance(node, ast.Try):
             if node.body and all(_cannot_raise(s) for s in node.body) and node.handlers:
-                yield src.finding(node.lineno, node.col_offset, "DP302",
+                yield src.finding(node.lineno, node.col_offset, "SF302",
                                   "nothing in this try block can raise; the except is dead code")
             for handler in node.handlers:
                 if _is_broad(handler) and all(_is_quiet(s) for s in handler.body):
                     what = "bare except" if handler.type is None else "except Exception"
-                    yield src.finding(handler.lineno, handler.col_offset, "DP301",
+                    yield src.finding(handler.lineno, handler.col_offset, "SF301",
                                       f"{what} swallows the error, so callers can't tell failure from "
                                       "an empty result; catch what you expect or let it raise")
 
@@ -143,11 +143,11 @@ def check(src: SourceFile) -> Iterator[Finding]:
                 for child in ast.walk(node):
                     parents_seen.add(id(child))
                 shown = ", ".join(repr(k) for k in keys)
-                yield src.finding(node.lineno, node.col_offset, "DP303",
+                yield src.finding(node.lineno, node.col_offset, "SF303",
                                   f"tries several keys ({shown}) for one value; pick the real one")
 
         elif isinstance(node, ast.If) and not is_test_file(src.abspath, str(src.config.root)) and _mentions_test_runner(node.test):
-            yield src.finding(node.lineno, node.col_offset, "DP304",
+            yield src.finding(node.lineno, node.col_offset, "SF304",
                               "production code checks whether tests are running", severity="error")
 
     yield from _aliases(src)
@@ -162,6 +162,6 @@ def _aliases(src: SourceFile) -> Iterator[Finding]:
         if (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
                 and isinstance(stmt.targets[0], ast.Name) and isinstance(stmt.value, ast.Name)
                 and stmt.value.id in defined and stmt.targets[0].id != stmt.value.id):
-            yield src.finding(stmt.lineno, stmt.col_offset, "DP305",
+            yield src.finding(stmt.lineno, stmt.col_offset, "SF305",
                               f"`{stmt.targets[0].id}` is just another name for `{stmt.value.id}`; "
                               "keep one unless this is a deliberate compatibility shim")

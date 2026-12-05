@@ -1,26 +1,26 @@
 # The commit hooks check only the lines you staged, so touching an old file
 # doesn't drag its history into your commit. pre-commit stashes unstaged edits
 # first, so the staged version is what's on disk.
-- id: deadpan
-  name: deadpan
+- id: straightface
+  name: straightface
   description: Flag AI-generated artifacts in the staged lines (fails on fixable issues).
-  entry: deadpan --staged
+  entry: straightface --staged
   language: python
   types_or: [python, pyi]
   pass_filenames: false
 
-- id: deadpan-fix
-  name: deadpan (fix)
+- id: straightface-fix
+  name: straightface (fix)
   description: Remove AI-generated comment noise and example blocks from the staged lines.
-  entry: deadpan --staged --fix
+  entry: straightface --staged --fix
   language: python
   types_or: [python, pyi]
   pass_filenames: false
 
 # Whole files, for `pre-commit run --all-files` and CI.
-- id: deadpan-files
-  name: deadpan (whole files)
+- id: straightface-files
+  name: straightface (whole files)
   description: Flag AI-generated artifacts anywhere in the given files.
-  entry: deadpan
+  entry: straightface
   language: python
   types_or: [python, pyi]

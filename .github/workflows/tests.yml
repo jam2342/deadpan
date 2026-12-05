@@ -21,5 +21,5 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
       - run: pytest -q
-      - name: deadpan passes on its own code
-        run: deadpan deadpan/
+      - name: straightface passes on its own code
+        run: straightface straightface/
